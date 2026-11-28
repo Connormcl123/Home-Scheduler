@@ -51,7 +51,7 @@ type Row = {
 
 export async function listSuggestions(): Promise<TikTokSuggestion[]> {
   const db = await getDb();
-  const rows = await db.all<Row[]>("SELECT * FROM tiktok_suggestions ORDER BY created_at DESC, rowid ASC LIMIT ?", LIST_LIMIT);
+  const rows = await db.all<Row[]>("SELECT * FROM tiktok_suggestions ORDER BY CASE WHEN status = 'open' THEN 1 ELSE 0 END, created_at DESC, rowid ASC LIMIT ?", LIST_LIMIT);
   return rows.map((row) => ({
     id: row.id, headline: row.headline, why: row.why, videoTitle: row.video_title, channel: row.channel,
     videoUrl: row.video_url, thumbnailUrl: row.thumbnail_url, status: row.status, updatedAt: row.updated_at

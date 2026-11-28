@@ -41,6 +41,8 @@ test("replace keeps picked and clipping rows", async () => {
   const list = await s.listSuggestions();
   assert.deepEqual(list.map((row) => row.id).sort(), ["a1", "d4", "e5", "f6"]);
   assert.equal(list.find((row) => row.id === "a1")?.status, "picked");
+  // listed first, so the wall's three-row card still shows how the tap went
+  assert.equal(list[0].id, "a1");
 });
 
 test("status updates and rejects unknown values", async () => {
