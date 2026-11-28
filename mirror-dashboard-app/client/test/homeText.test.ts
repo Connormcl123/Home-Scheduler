@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CalendarEvent } from "@mirror-dashboard/shared";
-import { allDay, captionText, coming, dueLabel, laneOf, moneyPace, postedAgo, railHours, timeOf, todays } from "../src/home/homeText";
+import { allDay, captionText, coming, dueLabel, laneOf, moneyPace, postedAgo, railHours, suggestionState, timeOf, todays } from "../src/home/homeText";
 
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 8, day, hour, minute).toISOString();
 const event = (id: string, start: string, end?: string): CalendarEvent => ({ id, title: id, start, end, source: "ical" });
@@ -65,4 +65,12 @@ test("a posted clip says how long ago, then the day, then the date", () => {
 test("hashtags are dropped from a clip's caption on the wall", () => {
   assert.equal(captionText("Jen makes it official. #MormonWives #SLOMW"), "Jen makes it official.");
   assert.equal(captionText("#only #tags"), "#only #tags");
+});
+
+test("suggestion rows say what happened", () => {
+  assert.equal(suggestionState("open"), "Tap to clip");
+  assert.equal(suggestionState("picked"), "Clipping…");
+  assert.equal(suggestionState("clipping"), "Clipping…");
+  assert.equal(suggestionState("sent"), "Sent to Telegram");
+  assert.equal(suggestionState("failed"), "Couldn't clip this one");
 });

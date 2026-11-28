@@ -1,4 +1,4 @@
-import type { CalendarEvent } from "@mirror-dashboard/shared";
+import type { CalendarEvent, SuggestionStatus } from "@mirror-dashboard/shared";
 import { dateKey } from "../packages/packageText";
 
 const HOUR = 3_600_000;
@@ -99,4 +99,17 @@ export function moneyPace(spent: number, limit: number, now: Date): { spentPerce
     expectedPercent: Math.min(100, (now.getDate() / days) * 100),
     over: spent > expected
   };
+}
+
+const SUGGESTION_STATE: Record<SuggestionStatus, string> = {
+  open: "Tap to clip",
+  picked: "Clipping…",
+  clipping: "Clipping…",
+  sent: "Sent to Telegram",
+  failed: "Couldn't clip this one"
+};
+
+/** The line under a suggested post: what a tap does, or what happened after one. */
+export function suggestionState(status: SuggestionStatus): string {
+  return SUGGESTION_STATE[status];
 }

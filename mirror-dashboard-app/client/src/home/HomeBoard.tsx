@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { CalendarDays, Check, Clapperboard, ListChecks, Newspaper, Plane, ShoppingBasket, StickyNote, UtensilsCrossed, Wallet, X, type LucideIcon } from "lucide-react";
-import type { CalendarEvent, DashboardSummary, GroceryItem, MealPlanEntry, NewsArticle, Note, PostedClip, Task, TravelDeal } from "@mirror-dashboard/shared";
-import { fetchClips, fetchGroceryItems, fetchMealPlan, fetchNotes, fetchTravelDeals, updateTask } from "../api";
+import { CalendarDays, Check, Clapperboard, ListChecks, Newspaper, Plane, ShoppingBasket, Sparkles, StickyNote, UtensilsCrossed, Wallet, X, type LucideIcon } from "lucide-react";
+import type { CalendarEvent, DashboardSummary, GroceryItem, MealPlanEntry, NewsArticle, Note, PostedClip, Task, TikTokSuggestion, TravelDeal } from "@mirror-dashboard/shared";
+import { fetchClips, fetchGroceryItems, fetchMealPlan, fetchNotes, fetchSuggestions, fetchTravelDeals, pickSuggestion, updateTask } from "../api";
 import { dateKey } from "../packages/packageText";
-import { allDay, captionText, coming, dueLabel, laneOf, moneyPace, postedAgo, railHours, timeOf, todays } from "./homeText";
+import { allDay, captionText, coming, dueLabel, laneOf, moneyPace, postedAgo, railHours, suggestionState, timeOf, todays } from "./homeText";
 import { CarouselControls, DealCarousel, useCarouselIndex } from "../travel/DealCarousel";
 import { dealAccent } from "../travel/dealAccent";
 
@@ -36,6 +36,8 @@ export function HomeBoard({
   const [note, setNote] = useState<Note | null>(null);
   const [clips, setClips] = useState<PostedClip[]>([]);
   const [playing, setPlaying] = useState<PostedClip | null>(null);
+  const [ideas, setIdeas] = useState<TikTokSuggestion[]>([]);
+  const working = ideas.some((idea) => idea.status === "picked" || idea.status === "clipping");
 
   // The dashboard summary covers calendar, tasks, money and news; the rest refresh here.
   useEffect(() => {
@@ -49,6 +51,14 @@ export function HomeBoard({
     const timer = window.setInterval(load, 300_000);
     return () => window.clearInterval(timer);
   }, [dashboard.todayNote]);
+
+  // Post ideas from the clipper: every five minutes, every minute while one is being clipped.
+  useEffect(() => {
+    const load = () => fetchSuggestions().then(setIdeas).catch(() => undefined);
+    load();
+    const timer = window.setInterval(load, working ? 60_000 : 300_000);
+    return () => window.clearInterval(timer);
+  }, [working]);
 
   // The grocery list changes from the phone and the Grocery tab, so it refreshes every minute.
   useEffect(() => {
@@ -79,10 +89,17 @@ export function HomeBoard({
         </motion.div>
       </div>
 
-      {(deals.length > 0 || clips.length > 0) && (
+      {/* One band only: the columns above have no room for a second. Post ideas take the trips' place. */}
+      {(deals.length > 0 || clips.length > 0 || ideas.length > 0) && (
         <motion.div className="flex shrink-0 gap-10" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={rise(4)}>
-          {deals.length > 0 && <TripBand deals={deals} onOpen={onOpenDeal} onAll={() => onNavigate("travel")} />}
-          {clips.length > 0 && <ClipBand clips={clips} now={now} wide={!deals.length} onPlay={setPlaying} />}
+          {ideas.length > 0 ? (
+            <SuggestionBand ideas={ideas} onPick={(id) => pickSuggestion(id).then(setIdeas).catch(() => undefined)} />
+          ) : (
+            deals.length > 0 && <TripBand deals={deals} onOpen={onOpenDeal} onAll={() => onNavigate("travel")} />
+          )}
+          {clips.length > 0 && (
+            <ClipBand clips={clips} now={now} width={ideas.length ? "w-[490px] shrink-0" : deals.length ? "w-[800px] shrink-0" : "flex-1"} onPlay={setPlaying} />
+          )}
         </motion.div>
       )}
       {playing && <ClipPlayer clip={playing} now={now} onClose={() => setPlaying(null)} />}
@@ -138,10 +155,10 @@ function TripBand({
  * What the TikTok clipper posted last, beside the trips. Tiles that do not fit
  * wrap onto a hidden second row rather than being cut in half.
  */
-function ClipBand({ clips, now, wide, onPlay }: { clips: PostedClip[]; now: Date; wide: boolean; onPlay: (clip: PostedClip) => void }) {
+function ClipBand({ clips, now, width, onPlay }: { clips: PostedClip[]; now: Date; width: string; onPlay: (clip: PostedClip) => void }) {
   const today = clips.filter((clip) => dateKey(new Date(clip.postedAt)) === dateKey(now)).length;
   return (
-    <div className={`flex h-[140px] min-w-0 items-stretch gap-6 ${wide ? "flex-1" : "w-[800px] shrink-0"}`}>
+    <div className={`flex h-[140px] min-w-0 items-stretch gap-6 ${width}`}>
       <div className="flex w-40 shrink-0 flex-col justify-center">
         <Heading icon={Clapperboard}>Just posted</Heading>
         <p className="mt-1 font-display text-[26px] leading-tight text-amb-ink">{today ? `${today} today` : postedAgo(clips[0].postedAt, now)}</p>
@@ -160,6 +177,42 @@ function ClipBand({ clips, now, wide, onPlay }: { clips: PostedClip[]; now: Date
             </span>
           </button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Post ideas the clipper found in the news, each tied to a video it can clip. A tap
+ * asks the clipper (on the PC) for clips; the row then says how that went.
+ */
+function SuggestionBand({ ideas, onPick }: { ideas: TikTokSuggestion[]; onPick: (id: string) => void }) {
+  return (
+    <div className="flex h-[140px] min-w-0 flex-1 items-stretch gap-6">
+      <div className="flex w-44 shrink-0 flex-col justify-center">
+        <Heading icon={Sparkles}>Suggested posts</Heading>
+        <p className="mt-1 font-display text-[26px] leading-tight text-amb-ink">In the news</p>
+        <p className="text-base text-amb-muted">for TikTok</p>
+      </div>
+      <div className="grid min-w-0 flex-1 grid-cols-3 gap-4">
+        {ideas.slice(0, 3).map((idea) => {
+          const open = idea.status === "open";
+          return (
+            <button key={idea.id} type="button" disabled={!open} onClick={() => onPick(idea.id)}
+              className={`flex h-[140px] min-w-0 gap-3 text-left ${open ? "active:opacity-70" : ""}`}>
+              <span className="relative h-full w-[110px] shrink-0 overflow-hidden rounded-xl bg-amb-well">
+                <Thumb src={idea.thumbnailUrl} className="h-full w-full" />
+              </span>
+              <span className="flex min-w-0 flex-col justify-center gap-0.5">
+                <span className="line-clamp-3 text-[18px] font-semibold leading-tight text-amb-ink">{idea.headline}</span>
+                {idea.why && <span className="line-clamp-1 text-base text-amb-muted">{idea.why}</span>}
+                <span className={`truncate text-base ${open ? "text-amb-muted" : "font-semibold text-amb-accent"}`}>
+                  {open ? `${suggestionState(idea.status)}, from ${idea.channel}` : suggestionState(idea.status)}
+                </span>
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
