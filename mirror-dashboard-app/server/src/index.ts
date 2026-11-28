@@ -28,6 +28,7 @@ import { createEnrichedTravelInspiration, deleteTravelInspiration, generateTrave
 import { todayIso } from "./utils/dates.js";
 import { getWeather } from "./services/weather.js";
 import { setDisplayPower } from "./services/display.js";
+import { cleanIdea, listSuggestions, pickSuggestion, replaceSuggestions, setSuggestionStatus } from "./services/suggestions.js";
 import { CLIP_DIR, clipUploadAllowed, isClipId, listClips, looksLike, publishClip, saveClipFile, type ClipFile } from "./services/clips.js";
 import { addGroceriesFromVoice, createCalendarEventFromVoice, createTaskFromVoice, openTasksForVoice, VoiceCommandError } from "./services/voiceCommands.js";
 import { AssistantError, getAssistantStatus } from "./services/assistant.js";
@@ -915,6 +916,53 @@ app.put("/api/clips/:id", async (req, res, next) => {
       return res.status(409).json({ error: "Send the video and the poster first." });
     }
     res.json(await listClips());
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Post ideas: the clipper sends three twice a day; a tap on Home picks one and the clipper, checking every
+// minute, makes the clips and reports back.
+app.get("/api/tiktok-suggestions", async (_req, res, next) => {
+  try {
+    res.json(await listSuggestions());
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/tiktok-suggestions", async (req, res, next) => {
+  try {
+    if (!clipUploadAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing clips token." });
+    const raw = req.body?.ideas;
+    if (!Array.isArray(raw) || raw.length > 6) return res.status(400).json({ error: "ideas must be a list of at most 6." });
+    const ideas = raw.map(cleanIdea);
+    if (ideas.some((idea) => idea === null)) return res.status(400).json({ error: "Every idea needs an id, a headline and https links." });
+    await replaceSuggestions(ideas.filter((idea) => idea !== null));
+    res.json(await listSuggestions());
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/tiktok-suggestions/:id/pick", async (req, res, next) => {
+  try {
+    if (!isClipId(req.params.id)) return res.status(400).json({ error: "Bad suggestion id." });
+    const list = await listSuggestions();
+    if (!list.some((idea) => idea.id === req.params.id)) return res.status(404).json({ error: "No such suggestion." });
+    await pickSuggestion(req.params.id); // a second tap is harmless: only an open idea moves
+    res.json(await listSuggestions());
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/tiktok-suggestions/:id/status", async (req, res, next) => {
+  try {
+    if (!clipUploadAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing clips token." });
+    if (!isClipId(req.params.id)) return res.status(400).json({ error: "Bad suggestion id." });
+    if (!(await setSuggestionStatus(req.params.id, req.body?.status))) return res.status(404).json({ error: "No such suggestion, or an unknown status." });
+    res.json(await listSuggestions());
   } catch (error) {
     next(error);
   }

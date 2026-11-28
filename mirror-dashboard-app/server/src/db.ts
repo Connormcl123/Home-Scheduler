@@ -325,6 +325,19 @@ export async function initializeSchema(database: Database) {
       posted_at TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS tiktok_suggestions (
+      id TEXT PRIMARY KEY,
+      headline TEXT NOT NULL,
+      why TEXT NOT NULL,
+      video_title TEXT NOT NULL,
+      channel TEXT NOT NULL,
+      video_url TEXT NOT NULL,
+      thumbnail_url TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
   // JSON array of recipe titles, so the grocery list can fold items by recipe.
   await ensureColumn(database, "grocery_items", "recipes", "TEXT");

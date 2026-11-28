@@ -500,6 +500,21 @@ export interface PostedClip {
   posterUrl: string;
 }
 
+/** A post idea the TikTok clipper found in the news; a tap on the wall asks it for clips. */
+export type SuggestionStatus = "open" | "picked" | "clipping" | "sent" | "failed";
+
+export interface TikTokSuggestion {
+  id: string;
+  headline: string;
+  why: string;
+  videoTitle: string;
+  channel: string;
+  videoUrl: string;
+  thumbnailUrl: string;
+  status: SuggestionStatus;
+  updatedAt: string;
+}
+
 export interface TravelDeal {
   id: number;
   generatedFor: string;
