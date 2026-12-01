@@ -102,8 +102,11 @@ export function describeEmail(email: ReadableEmail): string {
   return `From: ${email.from}\nSubject: ${email.subject}\nDate: ${email.receivedAt}\n\nImages:\n${images}\n\nEmail text:\n${email.text}`;
 }
 
+/** Claude refused the key itself: no email can be read until it is replaced, so none should count as tried. */
+export class ClaudeKeyError extends ClassifyUnavailableError {}
+
 export async function extractPackageUpdate(email: ReadableEmail, create?: CreateMessage): Promise<PackageUpdate> {
-  if (!create && !config.anthropic.apiKey) throw new ClassifyUnavailableError("ANTHROPIC_API_KEY is not set.");
+  if (!create && !config.anthropic.apiKey) throw new ClaudeKeyError("ANTHROPIC_API_KEY is not set.");
   let response: Pick<Anthropic.Message, "content">;
   try {
     response = await (create ?? defaultCreate)(
@@ -117,6 +120,8 @@ export async function extractPackageUpdate(email: ReadableEmail, create?: Create
       { timeout: 12_000, maxRetries: 0 }
     );
   } catch (error) {
+    const status = (error as { status?: unknown } | null)?.status;
+    if (status === 401 || status === 403) throw new ClaudeKeyError(error instanceof Error ? error.message : "Claude refused the API key.");
     throw new ClassifyUnavailableError(error instanceof Error ? error.message : "Claude could not be reached.");
   }
   const answer = response.content.find((block): block is Anthropic.TextBlock => block.type === "text")?.text;

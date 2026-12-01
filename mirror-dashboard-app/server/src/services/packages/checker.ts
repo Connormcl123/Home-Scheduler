@@ -1,7 +1,7 @@
 import type { GmailConnection } from "@mirror-dashboard/shared";
 import type { ReadableEmail } from "../gmail/mime.js";
 import { decide, type Decision } from "./apply.js";
-import type { PackageUpdate } from "./extract.js";
+import { ClaudeKeyError, type PackageUpdate } from "./extract.js";
 import { shippingQuery } from "./query.js";
 import type * as Store from "./store.js";
 
@@ -86,6 +86,13 @@ export async function runCheck(deps: CheckerDeps): Promise<CheckResult> {
       email = await deps.read(id);
       update = await deps.extract(email);
     } catch (error) {
+      // A rejected key fails every email the same way: stop, keep them all waiting, and say why.
+      if (error instanceof ClaudeKeyError) {
+        const reason = "Claude refused the dashboard's API key, so shipping emails wait unread until ANTHROPIC_API_KEY is replaced.";
+        await deps.recordCheck({ checkedAt: null, error: reason });
+        console.error(`Package check stopped: ${message(error)}`);
+        return { ran: true, processed, error: reason };
+      }
       await deps.store.recordEmail({ gmailId: id, packageId: null, receivedAt: startedAt, subject: null, outcome: attempts >= MAX_ATTEMPTS ? "failed" : "pending", attempts });
       console.error(`Package email ${id} not read (attempt ${attempts}): ${message(error)}`);
       continue;

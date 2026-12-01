@@ -160,3 +160,17 @@ test("only one check runs at a time", async () => {
   assert.notEqual(next, first);
   await next;
 });
+
+test("a rejected Claude key stops the check without using up any email's tries", async () => {
+  await reset();
+  const { ClaudeKeyError } = await import("../../src/services/packages/extract.js");
+  const { deps, calls } = harness({ ids: ["m2", "m1"], updates: { m1: new ClaudeKeyError("401 invalid x-api-key") } });
+  for (let run = 0; run < 4; run++) {
+    const result = await runCheck(deps);
+    assert.equal(result.processed, 0);
+    assert.match(result.error ?? "", /API key/);
+  }
+  assert.deepEqual(calls.extracted, ["m1", "m1", "m1", "m1"]);
+  assert.equal(await store.emailRecord("m1"), null);
+  assert.ok(calls.checks.every((check) => check.checkedAt === null), "the watermark stays put");
+});
