@@ -26,8 +26,11 @@ export function looksLike(kind: ClipFile, body: Buffer): boolean {
   return body.length > 3 && body[0] === 0xff && body[1] === 0xd8 && body[2] === 0xff;
 }
 
-/** Uploads come from the clipper on the PC, with the token both .env files share. */
-export function clipUploadAllowed(authorization: string | undefined): boolean {
+/**
+ * Requests from the family PC: the TikTok clipper's uploads and the package
+ * reader. Both send CLIPS_TOKEN, which the PC's .env files hold as MIRROR_TOKEN.
+ */
+export function pcRequestAllowed(authorization: string | undefined): boolean {
   const token = config.clips.token;
   if (!token || !authorization?.toLowerCase().startsWith("bearer ")) return false;
   const given = Buffer.from(authorization.slice(7));

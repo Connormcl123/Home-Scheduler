@@ -51,7 +51,10 @@ export const config = {
   },
   packages: {
     // Never more often than every 5 minutes: each check is a Gmail search.
-    checkMinutes: Math.max(5, Number(process.env.PACKAGES_CHECK_MINUTES) || 10)
+    checkMinutes: Math.max(5, Number(process.env.PACKAGES_CHECK_MINUTES) || 10),
+    // "pc": the Pi only collects shipping emails, and the PC reads them with Claude on the
+    // family's subscription (scripts/read-package-emails.py) instead of the paid API key.
+    reader: process.env.PACKAGES_READER === "pc" ? ("pc" as const) : ("pi" as const)
   },
   trips: {
     /** Flights are priced from here; PBI is the family's airport. */

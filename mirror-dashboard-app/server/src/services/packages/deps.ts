@@ -15,7 +15,7 @@ export function createCheckerDeps(): CheckerDeps {
     connection: getConnection,
     search: (query, max) => gmail.searchMessages(query, max),
     read: async (id) => parseGmailMessage(await gmail.getMessage(id)),
-    extract: (email) => extractPackageUpdate(email),
+    extract: config.packages.reader === "pc" ? null : (email) => extractPackageUpdate(email),
     // Same safe downloader as shared recipes: images only, no SVG, 5 MB, served from /media.
     savePhoto: (url) => saveShareImage(url),
     removePhoto: async (url) => {

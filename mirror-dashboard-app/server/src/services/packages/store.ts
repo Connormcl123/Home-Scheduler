@@ -1,5 +1,6 @@
 import type { PackageEvent, PackageEventsResponse, PackageStatus, PackageView } from "@mirror-dashboard/shared";
 import { getDb } from "../../db.js";
+import type { ReadableEmail } from "../gmail/mime.js";
 import { localDateIn } from "../../utils/dates.js";
 import type { EventStatus, PackageFields, StoredPackage } from "./apply.js";
 
@@ -122,6 +123,29 @@ export async function pendingEmailIds(): Promise<string[]> {
   return rows.map((row) => row.gmail_id);
 }
 
+/** Keeps an email for the PC to read, with everything it needs, until it has been read. */
+export async function queueEmail(email: ReadableEmail, attempts: number): Promise<void> {
+  await recordEmail({ gmailId: email.id, packageId: null, receivedAt: email.receivedAt, subject: email.subject || null, outcome: "pending", attempts });
+  const db = await getDb();
+  await db.run("UPDATE package_emails SET body = ? WHERE gmail_id = ?", JSON.stringify(email), email.id);
+}
+
+/** The emails waiting for the PC, oldest first. */
+export async function queuedEmails(limit: number): Promise<ReadableEmail[]> {
+  const db = await getDb();
+  const rows = await db.all<Array<{ body: string }>>(
+    "SELECT body FROM package_emails WHERE outcome = 'pending' AND body IS NOT NULL ORDER BY received_at LIMIT ?",
+    limit
+  );
+  return rows.map((row) => JSON.parse(row.body) as ReadableEmail);
+}
+
+export async function queuedEmailIds(): Promise<Set<string>> {
+  const db = await getDb();
+  const rows = await db.all<Array<{ gmail_id: string }>>("SELECT gmail_id FROM package_emails WHERE outcome = 'pending' AND body IS NOT NULL");
+  return new Set(rows.map((row) => row.gmail_id));
+}
+
 export async function recordEmail(entry: {
   gmailId: string;
   packageId: number | null;
@@ -134,7 +158,8 @@ export async function recordEmail(entry: {
   await db.run(
     `INSERT INTO package_emails (gmail_id, package_id, received_at, subject, outcome, attempts) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(gmail_id) DO UPDATE SET package_id = excluded.package_id, received_at = excluded.received_at,
-       subject = COALESCE(excluded.subject, package_emails.subject), outcome = excluded.outcome, attempts = excluded.attempts`,
+       subject = COALESCE(excluded.subject, package_emails.subject), outcome = excluded.outcome, attempts = excluded.attempts,
+       body = CASE WHEN excluded.outcome = 'pending' THEN package_emails.body ELSE NULL END`,
     entry.gmailId, entry.packageId, entry.receivedAt, entry.subject, entry.outcome, entry.attempts
   );
 }

@@ -12,7 +12,7 @@ const dir = mkdtempSync(path.join(tmpdir(), "packages-checker-"));
 process.env.DATABASE_PATH = path.join(dir, "test.sqlite");
 const { getDb } = await import("../../src/db.js");
 const store = await import("../../src/services/packages/store.js");
-const { checkOnce, runCheck } = await import("../../src/services/packages/checker.js");
+const { applyReadEmails, checkOnce, runCheck } = await import("../../src/services/packages/checker.js");
 
 test.after(async () => {
   await (await getDb()).close();
@@ -30,7 +30,7 @@ function update(overrides: Partial<PackageUpdate> = {}): PackageUpdate {
   return { isShipmentUpdate: true, store: "Amazon", item: "Kids' sneakers", imageUrl: null, carrier: null, trackingNumber: null, orderNumber: "112-1", status: "ordered", arrivalStart: null, arrivalEnd: null, issue: null, ...overrides };
 }
 
-function harness(options: { ids: string[]; emails?: Record<string, ReadableEmail>; updates?: Record<string, PackageUpdate | Error>; connection?: GmailConnection; searchError?: Error }) {
+function harness(options: { ids: string[]; emails?: Record<string, ReadableEmail>; updates?: Record<string, PackageUpdate | Error>; connection?: GmailConnection; searchError?: Error; pc?: boolean }) {
   const calls = { searches: [] as string[], extracted: [] as string[], checks: [] as Array<{ checkedAt: string | null; error: string | null }>, removed: [] as string[], saved: [] as string[] };
   const deps: CheckerDeps = {
     connection: async () => options.connection ?? connected,
@@ -40,7 +40,7 @@ function harness(options: { ids: string[]; emails?: Record<string, ReadableEmail
       return [...options.ids];
     },
     read: async (id) => options.emails?.[id] ?? mail(id, now.toISOString()),
-    extract: async (email) => {
+    extract: options.pc ? null : async (email) => {
       calls.extracted.push(email.id);
       const result = options.updates?.[email.id] ?? update({ isShipmentUpdate: false, status: null });
       if (result instanceof Error) throw result;
@@ -173,4 +173,42 @@ test("a rejected Claude key stops the check without using up any email's tries",
   assert.deepEqual(calls.extracted, ["m1", "m1", "m1", "m1"]);
   assert.equal(await store.emailRecord("m1"), null);
   assert.ok(calls.checks.every((check) => check.checkedAt === null), "the watermark stays put");
+});
+
+test("when the PC reads the emails, a check only queues them, and twice is still once", async () => {
+  await reset();
+  const { deps, calls } = harness({ ids: ["m2", "m1"], pc: true, emails: { m1: mail("m1", "2026-09-15T10:00:00.000Z"), m2: mail("m2", "2026-09-15T11:00:00.000Z") } });
+  assert.equal((await runCheck(deps)).processed, 2);
+  assert.equal((await runCheck(deps)).processed, 0);
+  assert.deepEqual(calls.extracted, []);
+  assert.deepEqual((await store.queuedEmails(10)).map((email) => email.id), ["m1", "m2"]);
+  assert.deepEqual(await store.emailRecord("m1"), { outcome: "pending", attempts: 0 });
+});
+
+test("what the PC read is applied oldest first, checked like the Pi's own answer, and leaves the queue", async () => {
+  await reset();
+  const { deps } = harness({ ids: ["m2", "m1", "ad"], pc: true, emails: { m1: mail("m1", "2026-09-15T10:00:00.000Z"), m2: mail("m2", "2026-09-15T11:00:00.000Z"), ad: mail("ad", "2026-09-15T09:00:00.000Z") } });
+  await runCheck(deps);
+  const form = { isShipmentUpdate: true, store: "Amazon", item: "Kids' sneakers", imageIndex: -1, carrier: "", trackingNumber: "", orderNumber: "112-1", arrivalStart: "", arrivalEnd: "", issue: "" };
+  const outcome = await applyReadEmails([
+    { id: "m2", update: { ...form, status: "shipped", trackingNumber: "1Z9" } },
+    { id: "m1", update: { ...form, status: "ordered" } },
+    { id: "ad", update: { ...form, isShipmentUpdate: false, status: "none" } },
+    { id: "stranger", update: form }
+  ], deps);
+  assert.deepEqual(outcome, { applied: 3, failed: 0, ignored: 1 });
+  const [only] = await store.allPackages();
+  assert.equal(only.status, "shipped");
+  assert.equal(only.trackingNumber, "1Z9");
+  assert.equal((await store.emailRecord("ad"))?.outcome, "skipped");
+  assert.deepEqual(await store.queuedEmails(10), []);
+});
+
+test("an email the PC could not read stays queued until its third try", async () => {
+  await reset();
+  const { deps } = harness({ ids: ["m1"], pc: true });
+  await runCheck(deps);
+  for (let attempt = 1; attempt <= 3; attempt++) assert.equal((await applyReadEmails([{ id: "m1" }], deps)).failed, 1);
+  assert.deepEqual(await store.emailRecord("m1"), { outcome: "failed", attempts: 3 });
+  assert.deepEqual(await store.queuedEmails(10), []);
 });

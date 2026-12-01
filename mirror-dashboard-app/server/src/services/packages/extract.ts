@@ -97,6 +97,9 @@ export function toPackageUpdate(raw: unknown, imageUrls: string[]): PackageUpdat
   };
 }
 
+/** The instructions and form, for a reader elsewhere (the PC) to use exactly as the Pi would. */
+export const PACKAGE_FORM = { instructions: SYSTEM, schema: SCHEMA };
+
 export function describeEmail(email: ReadableEmail): string {
   const images = email.imageUrls.length ? email.imageUrls.map((url, index) => `${index}: ${url}`).join("\n") : "(none)";
   return `From: ${email.from}\nSubject: ${email.subject}\nDate: ${email.receivedAt}\n\nImages:\n${images}\n\nEmail text:\n${email.text}`;

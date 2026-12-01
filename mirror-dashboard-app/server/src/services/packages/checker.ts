@@ -1,7 +1,7 @@
 import type { GmailConnection } from "@mirror-dashboard/shared";
 import type { ReadableEmail } from "../gmail/mime.js";
 import { decide, type Decision } from "./apply.js";
-import { ClaudeKeyError, type PackageUpdate } from "./extract.js";
+import { ClaudeKeyError, toPackageUpdate, type PackageUpdate } from "./extract.js";
 import { shippingQuery } from "./query.js";
 import type * as Store from "./store.js";
 
@@ -12,12 +12,13 @@ export type CheckerDeps = {
   connection: () => Promise<GmailConnection>;
   search: (query: string, max: number) => Promise<string[]>;
   read: (id: string) => Promise<ReadableEmail>;
-  extract: (email: ReadableEmail) => Promise<PackageUpdate>;
+  /** Null when the PC reads the emails: a check then only queues them (see applyReadEmails). */
+  extract: ((email: ReadableEmail) => Promise<PackageUpdate>) | null;
   savePhoto: (url: string) => Promise<string | null>;
   removePhoto: (url: string) => Promise<void>;
   store: Pick<typeof Store,
     "allPackages" | "createPackage" | "updatePackage" | "setPhoto" | "deletePackage" | "addEvent"
-    | "emailRecord" | "pendingEmailIds" | "recordEmail" | "cleanup">;
+    | "emailRecord" | "pendingEmailIds" | "recordEmail" | "cleanup" | "queueEmail" | "queuedEmails" | "queuedEmailIds">;
   recordCheck: (result: { checkedAt: string | null; error: string | null }) => Promise<void>;
   now: () => Date;
 };
@@ -75,15 +76,23 @@ export async function runCheck(deps: CheckerDeps): Promise<CheckResult> {
   }
   // Gmail lists newest first; apply oldest first so later news wins. Earlier failures get another go.
   const ids = [...new Set([...(await deps.store.pendingEmailIds()), ...[...found].reverse()])];
+  const queued = deps.extract ? new Set<string>() : await deps.store.queuedEmailIds();
   let processed = 0;
   for (const id of ids) {
     const previous = await deps.store.emailRecord(id);
     if (previous && previous.outcome !== "pending") continue;
+    if (queued.has(id)) continue;
     const attempts = (previous?.attempts ?? 0) + 1;
     let email: ReadableEmail;
     let update: PackageUpdate;
     try {
       email = await deps.read(id);
+      if (!deps.extract) {
+        // Read from Gmail but not by Claude yet, so no try is used up.
+        await deps.store.queueEmail(email, attempts - 1);
+        processed += 1;
+        continue;
+      }
       update = await deps.extract(email);
     } catch (error) {
       // A rejected key fails every email the same way: stop, keep them all waiting, and say why.
@@ -97,9 +106,7 @@ export async function runCheck(deps: CheckerDeps): Promise<CheckResult> {
       console.error(`Package email ${id} not read (attempt ${attempts}): ${message(error)}`);
       continue;
     }
-    const decision = decide(update, await deps.store.allPackages(), email.receivedAt, deps.now());
-    const result = await applyDecision(decision, deps);
-    await deps.store.recordEmail({ gmailId: id, packageId: result.packageId, receivedAt: email.receivedAt, subject: email.subject || null, outcome: result.outcome, attempts });
+    await applyEmail(email, update, attempts, deps);
     processed += 1;
   }
   // A full page means Gmail had more matches than one check can read: leave the
@@ -108,6 +115,40 @@ export async function runCheck(deps: CheckerDeps): Promise<CheckResult> {
   const truncated = found.length >= MAX_EMAILS_PER_CHECK;
   await deps.recordCheck({ checkedAt: truncated ? null : startedAt, error: null });
   return { ran: true, processed, error: null };
+}
+
+async function applyEmail(email: ReadableEmail, update: PackageUpdate, attempts: number, deps: CheckerDeps) {
+  const decision = decide(update, await deps.store.allPackages(), email.receivedAt, deps.now());
+  const result = await applyDecision(decision, deps);
+  await deps.store.recordEmail({ gmailId: email.id, packageId: result.packageId, receivedAt: email.receivedAt, subject: email.subject || null, outcome: result.outcome, attempts });
+}
+
+/** What the PC's reader found in one queued email: the form Claude filled in, or nothing if it could not read it. */
+export type ReadResult = { id: string; update?: unknown };
+
+/**
+ * Applies what the PC read, oldest email first as a check would, so later news
+ * wins. The form is checked here exactly as the Pi's own answer would be.
+ * An email the PC could not read uses up one of its tries.
+ */
+export async function applyReadEmails(results: ReadResult[], deps: CheckerDeps): Promise<{ applied: number; failed: number; ignored: number }> {
+  const waiting = await deps.store.queuedEmails(1000);
+  const byId = new Map(results.map((result) => [result.id, result]));
+  const counts = { applied: 0, failed: 0, ignored: results.length };
+  for (const email of waiting) {
+    const result = byId.get(email.id);
+    if (!result) continue;
+    counts.ignored -= 1;
+    const attempts = ((await deps.store.emailRecord(email.id))?.attempts ?? 0) + 1;
+    if (result.update === undefined || result.update === null) {
+      await deps.store.recordEmail({ gmailId: email.id, packageId: null, receivedAt: email.receivedAt, subject: email.subject || null, outcome: attempts >= MAX_ATTEMPTS ? "failed" : "pending", attempts });
+      counts.failed += 1;
+      continue;
+    }
+    await applyEmail(email, toPackageUpdate(result.update, email.imageUrls), attempts, deps);
+    counts.applied += 1;
+  }
+  return counts;
 }
 
 let running: Promise<CheckResult> | null = null;

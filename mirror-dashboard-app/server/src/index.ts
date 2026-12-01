@@ -29,7 +29,7 @@ import { todayIso } from "./utils/dates.js";
 import { getWeather } from "./services/weather.js";
 import { setDisplayPower } from "./services/display.js";
 import { cleanIdea, listSuggestions, pickSuggestion, replaceSuggestions, setSuggestionStatus } from "./services/suggestions.js";
-import { CLIP_DIR, clipUploadAllowed, isClipId, listClips, looksLike, publishClip, saveClipFile, type ClipFile } from "./services/clips.js";
+import { CLIP_DIR, isClipId, listClips, looksLike, pcRequestAllowed, publishClip, saveClipFile, type ClipFile } from "./services/clips.js";
 import { addGroceriesFromVoice, createCalendarEventFromVoice, createTaskFromVoice, openTasksForVoice, VoiceCommandError } from "./services/voiceCommands.js";
 import { AssistantError, getAssistantStatus } from "./services/assistant.js";
 import { chatInConversation, deleteConversation, getConversation, listConversations } from "./services/assistantHistory.js";
@@ -42,10 +42,11 @@ import { handleShare, moveSharedItem, retryShare } from "./services/share/pipeli
 import { listShares } from "./services/share/store.js";
 import { createGmailRouteDeps } from "./services/gmail/deps.js";
 import { createGmailRouter } from "./services/gmail/routes.js";
-import { startPackageChecker } from "./services/packages/checker.js";
+import { applyReadEmails, startPackageChecker } from "./services/packages/checker.js";
 import { checkPackagesNow, createCheckerDeps, listPackages } from "./services/packages/deps.js";
 import { createPackagesRouter } from "./services/packages/routes.js";
-import { hidePackage, listEvents } from "./services/packages/store.js";
+import { describeEmail, PACKAGE_FORM } from "./services/packages/extract.js";
+import { hidePackage, listEvents, queuedEmails } from "./services/packages/store.js";
 
 const app = express();
 
@@ -893,7 +894,7 @@ const clipFileRoutes: Array<[ClipFile, string, string]> = [["video", "video/mp4"
 for (const [kind, type, limit] of clipFileRoutes) {
   app.put(`/api/clips/:id/${kind}`, express.raw({ type, limit }), async (req, res, next) => {
     try {
-      if (!clipUploadAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing clips token." });
+      if (!pcRequestAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing clips token." });
       if (!isClipId(req.params.id)) return res.status(400).json({ error: "Bad clip id." });
       if (!Buffer.isBuffer(req.body) || !looksLike(kind, req.body)) return res.status(415).json({ error: `Expected ${type}.` });
       await saveClipFile(req.params.id, kind, req.body);
@@ -906,7 +907,7 @@ for (const [kind, type, limit] of clipFileRoutes) {
 
 app.put("/api/clips/:id", async (req, res, next) => {
   try {
-    if (!clipUploadAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing clips token." });
+    if (!pcRequestAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing clips token." });
     if (!isClipId(req.params.id)) return res.status(400).json({ error: "Bad clip id." });
     const { caption, show, postedAt } = req.body || {};
     if (typeof caption !== "string" || !caption.trim() || Number.isNaN(new Date(postedAt).getTime())) {
@@ -933,7 +934,7 @@ app.get("/api/tiktok-suggestions", async (_req, res, next) => {
 
 app.put("/api/tiktok-suggestions", async (req, res, next) => {
   try {
-    if (!clipUploadAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing clips token." });
+    if (!pcRequestAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing clips token." });
     const raw = req.body?.ideas;
     if (!Array.isArray(raw) || raw.length > 6) return res.status(400).json({ error: "ideas must be a list of at most 6." });
     const ideas = raw.map(cleanIdea);
@@ -959,7 +960,7 @@ app.post("/api/tiktok-suggestions/:id/pick", async (req, res, next) => {
 
 app.put("/api/tiktok-suggestions/:id/status", async (req, res, next) => {
   try {
-    if (!clipUploadAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing clips token." });
+    if (!pcRequestAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing clips token." });
     if (!isClipId(req.params.id)) return res.status(400).json({ error: "Bad suggestion id." });
     if (!(await setSuggestionStatus(req.params.id, req.body?.status))) return res.status(404).json({ error: "No such suggestion, or an unknown status." });
     res.json(await listSuggestions());
@@ -969,6 +970,31 @@ app.put("/api/tiktok-suggestions/:id/status", async (req, res, next) => {
 });
 
 app.use("/clips", express.static(CLIP_DIR, { fallthrough: false, maxAge: "30d", setHeaders: (res) => res.set("X-Content-Type-Options", "nosniff") }));
+
+// The PC reads queued shipping emails with Claude on the family's subscription
+// (scripts/read-package-emails.py, PACKAGES_READER=pc) and sends back what each says.
+app.get("/api/packages/queue", async (req, res, next) => {
+  try {
+    if (!pcRequestAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing PC token." });
+    const emails = await queuedEmails(Math.min(100, Math.max(1, Number(req.query.limit) || 40)));
+    res.json({ ...PACKAGE_FORM, emails: emails.map((email) => ({ id: email.id, text: describeEmail(email) })) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/packages/queue", async (req, res, next) => {
+  try {
+    if (!pcRequestAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing PC token." });
+    const results = req.body?.results;
+    if (!Array.isArray(results) || results.some((result) => typeof result?.id !== "string")) {
+      return res.status(400).json({ error: "results must be a list of { id, update }." });
+    }
+    res.json(await applyReadEmails(results, createCheckerDeps()));
+  } catch (error) {
+    next(error);
+  }
+});
 
 app.use("/api/packages", createPackagesRouter({ list: listPackages, events: listEvents, checkNow: checkPackagesNow, hide: hidePackage }));
 
