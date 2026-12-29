@@ -702,6 +702,43 @@ export interface PackageEvent {
   package: PackageView;
 }
 
+export type NetworkDeviceKind = "phone" | "computer" | "tv" | "home" | "other";
+
+export interface NetworkDevice {
+  mac: string;
+  ip: string;
+  /** The family's name for it, else the router's; null when neither exists. */
+  name: string | null;
+  kind: NetworkDeviceKind;
+  online: boolean;
+  /** The device hides its real address, as phones do. */
+  privateAddress: boolean;
+  firstSeen: string;
+  lastSeen: string;
+}
+
+export interface SpeedReading {
+  measuredAt: string;
+  downMbps: number;
+  upMbps: number;
+  pingMs: number;
+}
+
+export interface NetworkOverview {
+  /** Null until the first check after a restart. */
+  online: boolean | null;
+  gateway: string | null;
+  lastScanAt: string | null;
+  scanning: boolean;
+  scanError: string | null;
+  /** Seen in the last 7 days, connected ones first. */
+  devices: NetworkDevice[];
+  testing: boolean;
+  speedError: string | null;
+  /** The last 7 days, oldest first. */
+  speeds: SpeedReading[];
+}
+
 export interface PackageEventsResponse {
   lastId: number;
   events: PackageEvent[];

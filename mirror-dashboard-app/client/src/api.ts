@@ -1,4 +1,4 @@
-import type { BudgetSummary, BudgetView, TripArrangements, TripPlan, TripSelection, ShareImport, ShareKind, ShareResult, ApiIntegrationStatus, CalendarEvent, GroceryPushResult, MealPlanEntry, Recipe, HomePulse, MorningStory, TravelDealsResponse, AssistantChatResponse, AssistantConversation, AssistantConversationSummary, AssistantStatus, DashboardSummary, FinanceCategoryRule, FinanceTransaction, FinanceWatchlistItem, GroceryItem, GroceryStatus, Note, PersonalFinanceSummary, PlaidConnectionStatus, Priority, RssFeed, Task, TravelInspiration, TravelItineraryResult, PackageEventsResponse, PackagesResponse, PostedClip, TikTokSuggestion } from "@mirror-dashboard/shared";
+import type { BudgetSummary, BudgetView, TripArrangements, TripPlan, TripSelection, ShareImport, ShareKind, ShareResult, ApiIntegrationStatus, CalendarEvent, GroceryPushResult, MealPlanEntry, Recipe, HomePulse, MorningStory, TravelDealsResponse, AssistantChatResponse, AssistantConversation, AssistantConversationSummary, AssistantStatus, DashboardSummary, FinanceCategoryRule, FinanceTransaction, FinanceWatchlistItem, GroceryItem, GroceryStatus, Note, PersonalFinanceSummary, PlaidConnectionStatus, Priority, RssFeed, Task, TravelInspiration, TravelItineraryResult, PackageEventsResponse, PackagesResponse, NetworkDeviceKind, NetworkOverview, PostedClip, TikTokSuggestion } from "@mirror-dashboard/shared";
 
 export async function fetchDashboard(): Promise<DashboardSummary> {
   const response = await fetch("/api/dashboard");
@@ -299,6 +299,22 @@ export function retryShare(id: number) {
 
 export function moveSharedItem(from: ShareKind, id: number, to: ShareKind) {
   return request<ShareResult>("/api/share/move", { method: "POST", body: JSON.stringify({ from, id, to }) });
+}
+
+export function fetchNetwork() {
+  return request<NetworkOverview>("/api/network");
+}
+
+export function scanNetworkNow() {
+  return request<NetworkOverview>("/api/network/scan", { method: "POST" });
+}
+
+export function testSpeedNow() {
+  return request<NetworkOverview>("/api/network/speed", { method: "POST" });
+}
+
+export function editNetworkDevice(mac: string, edit: { name?: string; kind?: NetworkDeviceKind }) {
+  return request<NetworkOverview>(`/api/network/devices/${mac}`, { method: "PATCH", body: JSON.stringify(edit) });
 }
 
 export function fetchPackages() {

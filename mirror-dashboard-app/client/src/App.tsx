@@ -7,6 +7,7 @@ import { groceryQuickCategories, twemojiUrl, type QuickCategory } from "./grocer
 import { SlideQr } from "./SlideQr";
 import { mergeNavOrder } from "./navOrder";
 import { PackagesPanel } from "./packages/PackagesPanel";
+import { NetworkPanel } from "./network/NetworkPanel";
 import { PackageMeter } from "./packages/PackageMeter";
 import { PackageBanner } from "./packages/PackageBanner";
 import { HomeBoard } from "./home/HomeBoard";
@@ -22,7 +23,7 @@ import { stepIndex } from "./packages/packageText";
 import { guardWindowOpen } from "./kioskGuard";
 import { acceptsDragScroll, dragAxis, flingStep, releaseVelocity, type ScrollSample } from "./dragScroll";
 import type { ShareImport, ApiIntegrationStatus, HomeCard, HomeCardKind, MealPlanEntry, PackageEvent, PackagesResponse, Recipe, StorySlideKind, HomePulse, MorningStory, StorySlide, TravelDeal, TravelDealsResponse, AssistantAction, AssistantConversationSummary, AssistantStatus, CalendarEvent, DashboardSummary, FinanceQuote, FinanceTransaction, FinanceWatchlistItem, GroceryItem, GroceryStatus, NewsArticle, Note, PersonalFinanceSummary, PlaidConnectionStatus, Priority, RssFeed, Task, TravelInspiration, TravelItineraryResult } from "@mirror-dashboard/shared";
-import { ArrowDownRight, ArrowUp, ArrowUpRight, BedDouble, Bot, ChefHat, UtensilsCrossed, Send, CalendarDays, Car, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CloudSun, CreditCard, DollarSign, ExternalLink, Home, Landmark, Luggage, MapPinned, Moon, PieChart, Plane, Route, type LucideIcon, Newspaper, Package, Plus, Power, RefreshCw, Save, Settings, ShoppingBasket, Sparkles, StickyNote, SunMedium, Trash2, Utensils, Wallet, WifiOff, X } from "lucide-react";
+import { ArrowDownRight, ArrowUp, ArrowUpRight, BedDouble, Bot, ChefHat, UtensilsCrossed, Send, CalendarDays, Car, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CloudSun, CreditCard, DollarSign, ExternalLink, Home, Landmark, Luggage, MapPinned, Moon, PieChart, Plane, Route, type LucideIcon, Newspaper, Package, Plus, Power, RefreshCw, Save, Settings, ShoppingBasket, Sparkles, StickyNote, SunMedium, Trash2, Utensils, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import {
   createGroceryItem,
   createPlaidLinkToken,
@@ -83,7 +84,7 @@ import {
   sendAssistantMessage,
 } from "./api";
 
-type View = "home" | "calendar" | "grocery" | "recipes" | "tasks" | "notes" | "finance" | "travel" | "assistant" | "packages" | "settings";
+type View = "home" | "calendar" | "grocery" | "recipes" | "tasks" | "notes" | "finance" | "travel" | "assistant" | "packages" | "network" | "settings";
 type CalendarMode = "Day" | "Week" | "Month" | "Schedule";
 type TravelTripType = "low-effort" | "beach" | "new-england" | "city" | "nature" | "splurge";
 
@@ -208,6 +209,7 @@ const navItems: Array<{ view: View; label: string; icon: LucideIcon }> = [
   { view: "travel", label: "Travel", icon: Plane },
   { view: "assistant", label: "Assistant", icon: Bot },
   { view: "packages", label: "Packages", icon: Package },
+  { view: "network", label: "Network", icon: Wifi },
   { view: "settings", label: "Settings", icon: Settings }
 ];
 
@@ -643,6 +645,7 @@ function DashboardApp() {
     if (view === "travel") return <TravelPanel focusDealId={focusDealId} refreshKey={shareVersion} showSaved={savedTripsKey} onShowSavedHandled={clearShowSaved} />;
     if (view === "assistant") return <AssistantPanel onChanged={refreshDashboard} />;
     if (view === "packages") return <PackagesPanel focusPackageId={focusPackageId} onFocusHandled={clearFocusPackage} />;
+    if (view === "network") return <NetworkPanel />;
     if (view === "settings") return <SettingsPanel onChanged={refreshDashboard} />;
     return (
       <HomePanel

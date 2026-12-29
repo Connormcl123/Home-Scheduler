@@ -47,6 +47,8 @@ import { checkPackagesNow, createCheckerDeps, listPackages } from "./services/pa
 import { createPackagesRouter } from "./services/packages/routes.js";
 import { describeEmail, PACKAGE_FORM } from "./services/packages/extract.js";
 import { hidePackage, listEvents, queuedEmails } from "./services/packages/store.js";
+import { createNetworkMonitor } from "./services/network/monitor.js";
+import { createNetworkRouter } from "./services/network/routes.js";
 
 const app = express();
 
@@ -996,6 +998,9 @@ app.post("/api/packages/queue", async (req, res, next) => {
   }
 });
 
+const networkMonitor = createNetworkMonitor();
+app.use("/api/network", createNetworkRouter(networkMonitor));
+
 app.use("/api/packages", createPackagesRouter({ list: listPackages, events: listEvents, checkNow: checkPackagesNow, hide: hidePackage }));
 
 // Gmail sign-in pages. Loopback only: the Pi itself or the SSH tunnel (docs/gmail-setup.md).
@@ -1046,6 +1051,7 @@ app.listen(config.port, async () => {
   await getDb();
   startTravelDealScheduler();
   startPackageChecker(createCheckerDeps, config.packages.checkMinutes);
+  networkMonitor.start();
   startPlaidSyncScheduler(config.plaid.syncMinutes);
   renameOldCategories().catch((error) => console.error("Category rename failed:", error));
   console.log(`Mirror dashboard server listening on http://localhost:${config.port}`);

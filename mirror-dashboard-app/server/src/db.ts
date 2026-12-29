@@ -339,6 +339,26 @@ export async function initializeSchema(database: Database) {
       updated_at TEXT NOT NULL
     );
   `);
+  // What the Network panel has seen on the router, and how fast the internet was.
+  await database.exec(`
+    CREATE TABLE IF NOT EXISTS network_devices (
+      mac TEXT PRIMARY KEY,
+      ip TEXT NOT NULL,
+      hostname TEXT,
+      name TEXT,
+      kind TEXT,
+      first_seen TEXT NOT NULL,
+      last_seen TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS speed_tests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      measured_at TEXT NOT NULL,
+      down_mbps REAL NOT NULL,
+      up_mbps REAL NOT NULL,
+      ping_ms REAL NOT NULL
+    );
+  `);
   // JSON array of recipe titles, so the grocery list can fold items by recipe.
   await ensureColumn(database, "grocery_items", "recipes", "TEXT");
   // A shipping email waiting for the PC to read it, as JSON; cleared once it has been read.
