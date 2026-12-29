@@ -6,6 +6,8 @@ import { shippingQuery } from "./query.js";
 import type * as Store from "./store.js";
 
 export const MAX_EMAILS_PER_CHECK = 50;
+/** The most Gmail lists in one search. Listing is cheap; reading each email is not. */
+export const MAX_EMAILS_LISTED = 500;
 export const MAX_ATTEMPTS = 3;
 
 export type CheckerDeps = {
@@ -69,14 +71,16 @@ export async function runCheck(deps: CheckerDeps): Promise<CheckResult> {
   const startedAt = deps.now().toISOString();
   let found: string[];
   try {
-    found = await deps.search(shippingQuery(connection.lastCheckedAt), MAX_EMAILS_PER_CHECK);
+    found = await deps.search(shippingQuery(connection.lastCheckedAt, deps.now()), MAX_EMAILS_LISTED);
   } catch (error) {
     await deps.recordCheck({ checkedAt: null, error: `Gmail search failed: ${message(error)}` });
     return { ran: true, processed: 0, error: message(error) };
   }
   // Gmail lists newest first; apply oldest first so later news wins. Earlier failures get another go.
-  const ids = [...new Set([...(await deps.store.pendingEmailIds()), ...[...found].reverse()])];
   const queued = deps.extract ? new Set<string>() : await deps.store.queuedEmailIds();
+  const unseen: string[] = [];
+  for (const id of [...found].reverse()) if (!(await deps.store.emailRecord(id))) unseen.push(id);
+  const ids = [...new Set([...(await deps.store.pendingEmailIds()), ...unseen.slice(0, MAX_EMAILS_PER_CHECK)])];
   let processed = 0;
   for (const id of ids) {
     const previous = await deps.store.emailRecord(id);
@@ -109,10 +113,9 @@ export async function runCheck(deps: CheckerDeps): Promise<CheckResult> {
     await applyEmail(email, update, attempts, deps);
     processed += 1;
   }
-  // A full page means Gmail had more matches than one check can read: leave the
-  // watermark where it is so the next check re-reads the window. Emails already
-  // recorded are skipped, so this costs one extra search, not 50 extra Claude calls.
-  const truncated = found.length >= MAX_EMAILS_PER_CHECK;
+  // More new mail than one check reads: leave the watermark where it is, so the
+  // next check carries on with the oldest email not yet recorded.
+  const truncated = unseen.length > MAX_EMAILS_PER_CHECK || found.length >= MAX_EMAILS_LISTED;
   await deps.recordCheck({ checkedAt: truncated ? null : startedAt, error: null });
   return { ran: true, processed, error: null };
 }

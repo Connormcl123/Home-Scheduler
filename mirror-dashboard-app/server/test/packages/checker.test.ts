@@ -127,9 +127,33 @@ test("clean-up after a check removes photos of packages it deletes", async () =>
   assert.deepEqual(calls.removed, ["/media/old.jpg"]);
 });
 
-test("a full page of results leaves the watermark alone, so the next check re-reads the window", async () => {
+test("a long backlog is read oldest first over several checks, and only then does the watermark move", async () => {
   await reset();
-  const ids = Array.from({ length: 50 }, (_, i) => `m${i}`);
+  const ids = Array.from({ length: 120 }, (_, i) => `m${120 - i}`); // newest first, as Gmail lists them
+  const { deps, calls } = harness({ ids });
+  await runCheck(deps);
+  assert.deepEqual(calls.extracted, Array.from({ length: 50 }, (_, i) => `m${i + 1}`));
+  await runCheck(deps);
+  await runCheck(deps);
+  assert.equal(calls.extracted.length, 120);
+  assert.equal(new Set(calls.extracted).size, 120);
+  assert.deepEqual(calls.checks.map((check) => check.checkedAt), [null, null, now.toISOString()]);
+});
+
+test("emails already queued for the PC do not hide older ones that were never read", async () => {
+  await reset();
+  const newer = Array.from({ length: 50 }, (_, i) => `new${50 - i}`);
+  await runCheck(harness({ ids: newer, pc: true }).deps);
+  const { deps, calls } = harness({ ids: [...newer, "old2", "old1"], pc: true });
+  assert.equal((await runCheck(deps)).processed, 2);
+  assert.ok((await store.queuedEmailIds()).has("old1"));
+  assert.deepEqual(calls.checks, [{ checkedAt: now.toISOString(), error: null }]);
+});
+
+test("a search that hits Gmail's own limit leaves the watermark alone", async () => {
+  await reset();
+  const ids = Array.from({ length: 500 }, (_, i) => `m${i}`);
+  for (const id of ids) await store.recordEmail({ gmailId: id, packageId: null, receivedAt: now.toISOString(), subject: null, outcome: "skipped", attempts: 1 });
   const { deps, calls } = harness({ ids });
   await runCheck(deps);
   assert.deepEqual(calls.checks, [{ checkedAt: null, error: null }]);
