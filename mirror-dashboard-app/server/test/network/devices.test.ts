@@ -44,3 +44,8 @@ test("a phone's made-up address is recognised", () => {
   assert.equal(isPrivateMac("fa:6a:72:08:c2:45"), true);
   assert.equal(isPrivateMac("2c:f4:32:a3:30:a7"), false);
 });
+
+test("smart home devices are recognised by the names seen in this house", () => {
+  for (const name of ["KL125", "Rest2ndGen 7ED9AA", "lwip0", "espressif"]) assert.equal(guessKind(name), "home", name);
+  for (const name of ["Front", "Linux", "Restaurant"]) assert.equal(guessKind(name), "other", name);
+});

@@ -41,7 +41,7 @@ const KIND_WORDS: Array<[NetworkDeviceKind, RegExp]> = [
   ["tv", /\b(tv|appletv|roku|fire ?tv|firestick|aft\w+|chromecast|shield|bravia|webos|samsung ?tv|mediabox|kodi|xbox|playstation|ps[45]|nintendo|switch|sonos|homepod)\b|roku|chromecast/i],
   ["phone", /iphone|ipad|android|galaxy|pixel|\bphone\b|tablet|kindle|\bwatch\b|\bsm [a-z]\d/i],
   ["computer", /macbook|imac|mac ?mini|laptop|desktop|\bpc\b|windows|thinkpad|surface|raspberry|raspberrypi|\blt \w+|printer|epson|canon|brother|^hp/i],
-  ["home", /\b(echo|alexa|amazon|nest|ring|doorbell|camera|\bcam\b|thermostat|ecobee|plug|bulb|light|lamp|hue|wyze|kasa|tapo|tuya|esp|shelly|wemo|vacuum|roomba|roborock|washer|dryer|fridge|oven|garage|myq|hub|sensor)/i]
+  ["home", /\b(echo|alexa|amazon|nest|ring|doorbell|camera|\bcam\b|thermostat|ecobee|plug|bulb|light|lamp|hue|wyze|kasa|tapo|tuya|esp|shelly|wemo|vacuum|roomba|roborock|washer|dryer|fridge|oven|garage|myq|hub|sensor|hatch|k[lps]\d{2,3}\b|rest ?\d|lwip)/i]
 ];
 
 export function guessKind(name: string | null): NetworkDeviceKind {
