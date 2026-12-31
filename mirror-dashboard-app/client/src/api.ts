@@ -1,4 +1,4 @@
-import type { BudgetSummary, BudgetView, TripArrangements, TripPlan, TripSelection, ShareImport, ShareKind, ShareResult, ApiIntegrationStatus, CalendarEvent, GroceryPushResult, MealPlanEntry, Recipe, HomePulse, MorningStory, TravelDealsResponse, AssistantChatResponse, AssistantConversation, AssistantConversationSummary, AssistantStatus, DashboardSummary, FinanceCategoryRule, FinanceTransaction, FinanceWatchlistItem, GroceryItem, GroceryStatus, Note, PersonalFinanceSummary, PlaidConnectionStatus, Priority, RssFeed, Task, TravelInspiration, TravelItineraryResult, PackageEventsResponse, PackagesResponse, NetworkDeviceKind, NetworkOverview, PostedClip, TikTokSuggestion } from "@mirror-dashboard/shared";
+import type { BudgetSummary, BudgetView, TripArrangements, TripPlan, TripSelection, ShareImport, ShareKind, ShareResult, ApiIntegrationStatus, CalendarEvent, GroceryPushResult, MealPlanEntry, Recipe, HomePulse, MorningStory, TravelDealsResponse, AssistantChatResponse, AssistantConversation, AssistantConversationSummary, AssistantStatus, DashboardSummary, FinanceCategoryRule, FinanceTransaction, FinanceWatchlistItem, GroceryItem, GroceryStatus, Note, PersonalFinanceSummary, PlaidConnectionStatus, Priority, RssFeed, Task, TravelInspiration, TravelItineraryResult, PackageEventsResponse, PackagesResponse, NetworkDeviceKind, NetworkOverview, PostedClip, TikTokSuggestion, WeekendPlan } from "@mirror-dashboard/shared";
 
 export async function fetchDashboard(): Promise<DashboardSummary> {
   const response = await fetch("/api/dashboard");
@@ -231,6 +231,14 @@ export function fetchSuggestions() {
 
 export function pickSuggestion(id: string) {
   return request<TikTokSuggestion[]>(`/api/tiktok-suggestions/${encodeURIComponent(id)}/pick`, { method: "POST" });
+}
+
+export function fetchWeekendPlan() {
+  return request<{ plan: WeekendPlan | null }>("/api/weekend-plan").then((data) => data.plan);
+}
+
+export function addWeekendPlanToCalendar(id: string) {
+  return request<{ plan: WeekendPlan }>(`/api/weekend-plan/${encodeURIComponent(id)}/calendar`, { method: "POST" }).then((data) => data.plan);
 }
 
 export function fetchTravelDeals() {

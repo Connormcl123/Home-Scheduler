@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { CalendarDays, Check, Clapperboard, ListChecks, Newspaper, Plane, ShoppingBasket, Sparkles, StickyNote, UtensilsCrossed, Wallet, X, type LucideIcon } from "lucide-react";
-import type { CalendarEvent, DashboardSummary, GroceryItem, MealPlanEntry, NewsArticle, Note, PostedClip, Task, TikTokSuggestion, TravelDeal } from "@mirror-dashboard/shared";
-import { fetchClips, fetchGroceryItems, fetchMealPlan, fetchNotes, fetchSuggestions, fetchTravelDeals, pickSuggestion, updateTask } from "../api";
+import { CalendarCheck, CalendarDays, CalendarPlus, Check, Clapperboard, ListChecks, Newspaper, PartyPopper, Plane, Play, ShoppingBasket, Sparkles, StickyNote, UtensilsCrossed, Wallet, X, type LucideIcon } from "lucide-react";
+import type { CalendarEvent, DashboardSummary, GroceryItem, MealPlanEntry, NewsArticle, Note, PostedClip, Task, TikTokSuggestion, TravelDeal, WeekendPlan } from "@mirror-dashboard/shared";
+import { addWeekendPlanToCalendar, fetchClips, fetchGroceryItems, fetchMealPlan, fetchNotes, fetchSuggestions, fetchTravelDeals, fetchWeekendPlan, pickSuggestion, updateTask } from "../api";
+import { safeStorageGet, safeStorageSet } from "../storage";
+import { WeekendShow } from "./WeekendShow";
+import { showDue, showKey, whenLabel } from "./weekendText";
+import { twemojiUrl } from "../grocery/quickAdd";
 import { dateKey } from "../packages/packageText";
 import { allDay, captionText, coming, dueLabel, laneOf, moneyPace, postedAgo, railHours, suggestionState, timeOf, todays } from "./homeText";
 import { CarouselControls, DealCarousel, useCarouselIndex } from "../travel/DealCarousel";
@@ -22,13 +26,19 @@ export function HomeBoard({
   now,
   onNavigate,
   onOpenNews,
-  onOpenDeal
+  onOpenDeal,
+  asleep = false,
+  holdShow = false
 }: {
   dashboard: DashboardSummary;
   now: Date;
   onNavigate: (target: HomeTarget, dealId?: number) => void;
   onOpenNews: (article: NewsArticle) => void;
   onOpenDeal: (deal: TravelDeal) => void;
+  /** The screen is switched off: the weekend show waits for it to wake. */
+  asleep?: boolean;
+  /** Something else is on screen (the morning story): the weekend show waits its turn. */
+  holdShow?: boolean;
 }) {
   const [meals, setMeals] = useState<MealPlanEntry[]>([]);
   const [grocery, setGrocery] = useState<GroceryItem[]>([]);
@@ -38,6 +48,8 @@ export function HomeBoard({
   const [playing, setPlaying] = useState<PostedClip | null>(null);
   const [ideas, setIdeas] = useState<TikTokSuggestion[]>([]);
   const working = ideas.some((idea) => idea.status === "picked" || idea.status === "clipping");
+  const [weekend, setWeekend] = useState<WeekendPlan | null>(null);
+  const [showing, setShowing] = useState(false);
 
   // The dashboard summary covers calendar, tasks, money and news; the rest refresh here.
   useEffect(() => {
@@ -45,6 +57,7 @@ export function HomeBoard({
       fetchMealPlan().then(setMeals).catch(() => undefined);
       fetchTravelDeals().then((data) => setDeals(data.deals)).catch(() => undefined);
       fetchClips().then(setClips).catch(() => undefined);
+      fetchWeekendPlan().then(setWeekend).catch(() => undefined);
       fetchNotes().then((notes) => setNote(dashboard.todayNote ?? latest(notes))).catch(() => undefined);
     };
     load();
@@ -59,6 +72,14 @@ export function HomeBoard({
     const timer = window.setInterval(load, working ? 60_000 : 300_000);
     return () => window.clearInterval(timer);
   }, [working]);
+
+  // Mondays, Wednesdays and Fridays the weekend idea plays by itself, once a day, while the screen is on.
+  useEffect(() => {
+    if (!weekend || showing || asleep || holdShow) return;
+    if (!showDue(weekend, now, safeStorageGet("mirror-dashboard-weekend-shown"))) return;
+    safeStorageSet("mirror-dashboard-weekend-shown", showKey(weekend, now));
+    setShowing(true);
+  }, [weekend, now, showing, asleep, holdShow]);
 
   // The grocery list changes from the phone and the Grocery tab, so it refreshes every minute.
   useEffect(() => {
@@ -83,8 +104,9 @@ export function HomeBoard({
           <Dinner meals={meals} now={now} onOpen={() => onNavigate("recipes")} />
           <Grocery items={grocery} onOpen={() => onNavigate("grocery")} />
         </motion.div>
-        <motion.div className="flex min-h-0 flex-col gap-6" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={rise(3)}>
+        <motion.div className="flex min-h-0 flex-col gap-6 overflow-hidden" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={rise(3)}>
           <Money dashboard={dashboard} now={now} onOpen={() => onNavigate("finance")} />
+          {weekend && <WeekendCard plan={weekend} now={now} onWatch={() => setShowing(true)} onChanged={setWeekend} />}
           {dashboard.news.length > 0 && <Headlines articles={dashboard.news} onOpen={onOpenNews} />}
         </motion.div>
       </div>
@@ -103,6 +125,7 @@ export function HomeBoard({
         </motion.div>
       )}
       {playing && <ClipPlayer clip={playing} now={now} onClose={() => setPlaying(null)} />}
+      {showing && weekend && <WeekendShow plan={weekend} now={now} onClose={() => setShowing(false)} onChanged={setWeekend} />}
     </div>
   );
 }
@@ -241,6 +264,49 @@ function ClipPlayer({ clip, now, onClose }: { clip: PostedClip; now: Date; onClo
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * This weekend's idea under the money: a tap plays the show again, and the
+ * calendar button puts it on the wall's calendar without opening anything.
+ */
+function WeekendCard({ plan, now, onWatch, onChanged }: { plan: WeekendPlan; now: Date; onWatch: () => void; onChanged: (plan: WeekendPlan) => void }) {
+  const [adding, setAdding] = useState(false);
+  async function add() {
+    setAdding(true);
+    try {
+      onChanged(await addWeekendPlanToCalendar(plan.id));
+    } catch {
+      // The button stays, so another tap tries again.
+    } finally {
+      setAdding(false);
+    }
+  }
+  return (
+    <section className="flex shrink-0 flex-col gap-2">
+      <Heading icon={PartyPopper}>{plan.kind === "date" ? "Date idea" : "This weekend"}</Heading>
+      <div className="flex min-w-0 items-center gap-4">
+        <button type="button" onClick={onWatch} className="relative h-[76px] w-[76px] shrink-0 overflow-hidden rounded-2xl bg-amb-well active:scale-95" aria-label="Watch the weekend idea">
+          {plan.posterUrl ? <Thumb src={plan.posterUrl} className="h-full w-full" /> : <img src={twemojiUrl(plan.emoji)} alt="" className="absolute inset-3 h-[52px] w-[52px]" />}
+          <span className="absolute bottom-1 right-1 flex h-7 w-7 items-center justify-center rounded-full bg-amb-accent text-amb-accent-ink">
+            <Play className="h-4 w-4" fill="currentColor" />
+          </span>
+        </button>
+        <button type="button" onClick={onWatch} className="min-w-0 flex-1 text-left active:opacity-60">
+          <span className="line-clamp-1 font-display text-[29px] leading-tight text-amb-ink">{plan.title}</span>
+          <span className="block truncate text-base text-amb-muted">{whenLabel(plan, now)}</span>
+        </button>
+        {plan.calendarEventId ? (
+          <span className="flex shrink-0 items-center gap-1.5 text-base font-semibold text-amb-muted"><CalendarCheck className="h-6 w-6" /> Added</span>
+        ) : (
+          <button type="button" disabled={adding} onClick={() => void add()} aria-label="Add to our calendar"
+            className="flex h-14 shrink-0 items-center gap-2 rounded-full border border-amb-border bg-amb-card px-4 text-base font-semibold text-amb-ink active:scale-95 disabled:opacity-60">
+            <CalendarPlus className="h-6 w-6" /> {adding ? "Adding" : "Add"}
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 

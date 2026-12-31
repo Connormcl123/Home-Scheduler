@@ -365,8 +365,43 @@ textarea {
   animation: story-progress 5200ms linear forwards;
 }
 
+/* The weekend idea's show (home/WeekendShow.tsx): transforms and opacity only, so the Pi keeps up. */
+@keyframes weekend-float {
+  0%   { transform: translateY(10vh) rotate(-8deg); opacity: 0; }
+  15%  { opacity: 1; }
+  100% { transform: translateY(-110vh) rotate(12deg); opacity: 0; }
+}
+
+.weekend-float {
+  opacity: 0;
+  animation: weekend-float 4.5s ease-in infinite;
+  will-change: transform;
+}
+
+@keyframes weekend-bounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50%      { transform: translateY(-22px) scale(1.04); }
+}
+
+.weekend-bounce {
+  animation: weekend-bounce 1.6s ease-in-out infinite;
+}
+
+@keyframes weekend-spin {
+  to { transform: rotate(360deg); }
+}
+
+.weekend-spin {
+  animation: weekend-spin 30s linear infinite;
+}
+
+.weekend-progress {
+  animation: story-progress 6000ms linear forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .story-kenburns, .story-rise, .story-progress { animation-duration: 1ms; }
+  .story-kenburns, .story-rise, .story-progress, .weekend-progress { animation-duration: 1ms !important; }
+  .weekend-float, .weekend-bounce, .weekend-spin { animation: none; }
   .story-rise { opacity: 1; }
 }
 

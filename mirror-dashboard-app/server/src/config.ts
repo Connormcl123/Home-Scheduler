@@ -86,5 +86,16 @@ export const config = {
   clips: {
     // Shared with the TikTok clipper's MIRROR_TOKEN; empty refuses every upload.
     token: process.env.CLIPS_TOKEN || ""
+  },
+  weekend: {
+    /**
+     * Where the Mon/Wed/Fri planner routine leaves its latest idea (docs/weekend-planner.md).
+     * The routine runs in the cloud and can't reach the Pi over Tailscale, so the Pi fetches.
+     * Empty means ideas only arrive by PUT from the PC.
+     */
+    feedUrl: process.env.WEEKEND_FEED_URL || "",
+    /** A read-only GitHub token for a private feed; sent as a Bearer token. */
+    feedToken: process.env.WEEKEND_FEED_TOKEN || "",
+    checkMinutes: Number(process.env.WEEKEND_FEED_MINUTES || 30)
   }
 };

@@ -651,13 +651,14 @@ function DashboardApp() {
       <HomePanel
         dashboard={dashboard}
         now={now}
+        asleep={screenOff}
         onNavigate={(nextView, dealId) => {
           setFocusDealId(dealId ?? null);
           setView(nextView);
         }}
       />
     );
-  }, [dashboard, now, view, focusDealId, shareVersion, focusRecipeId, savedTripsKey, clearFocusRecipe, clearShowSaved, focusPackageId, clearFocusPackage]);
+  }, [dashboard, now, view, focusDealId, shareVersion, focusRecipeId, savedTripsKey, clearFocusRecipe, clearShowSaved, focusPackageId, clearFocusPackage, screenOff]);
 
   const clock = useMemo(() => {
     const parts = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).formatToParts(now);
@@ -915,10 +916,13 @@ const rise = (step: number) => ({ duration: 0.76, ease: [0.2, 0.7, 0.2, 1] as co
 function HomePanel({
   dashboard,
   now,
+  asleep,
   onNavigate
 }: {
   dashboard: DashboardSummary;
   now: Date;
+  /** The screen is switched off, so nothing should start playing. */
+  asleep: boolean;
   onNavigate: (view: View, dealId?: number) => void;
 }) {
   const [article, setArticle] = useState<HomeCard | null>(null);
@@ -1022,6 +1026,8 @@ function HomePanel({
       <HomeBoard
         dashboard={dashboard}
         now={now}
+        asleep={asleep}
+        holdShow={storyOpen}
         onNavigate={onNavigate}
         onOpenDeal={setDeal}
         onOpenNews={(item) => {

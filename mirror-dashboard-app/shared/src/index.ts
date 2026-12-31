@@ -490,6 +490,40 @@ export interface TripPlan {
   createdAt: string;
 }
 
+/** Who a weekend idea is for: the whole family, or the two parents on a date. */
+export type WeekendPlanKind = "family" | "date";
+
+/**
+ * One idea for the weekend (or a weekday evening), written by the Mon/Wed/Fri
+ * planner routine and shown on Home with a short presentation.
+ */
+export interface WeekendPlan {
+  id: string;
+  kind: WeekendPlanKind;
+  emoji: string;
+  title: string;
+  /** One or two sentences on why it is fun for this family. */
+  pitch: string;
+  /** Up to four short lines: what to do, in order. */
+  steps: string[];
+  start: string;
+  end: string;
+  place: string;
+  address: string;
+  cost: string;
+  weather: string;
+  /** The place's own page, opened on a phone from the QR code. */
+  link: string;
+  /** A short clip for the presentation, when the routine made one. */
+  videoUrl: string | null;
+  posterUrl: string | null;
+  /** Set once someone adds it to the wall's calendar. */
+  calendarEventId: string | null;
+  /** The phone page with the add-to-calendar buttons. */
+  phoneUrl: string;
+  createdAt: string;
+}
+
 /** A clip the TikTok clipper posted, copied to the wall by the clipper. */
 export interface PostedClip {
   id: string;
