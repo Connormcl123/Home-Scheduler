@@ -29,7 +29,7 @@ export function PackageMeter({ pkg, now, size = "home", animate = false, bare = 
     return (
       <div className="flex min-w-0 flex-col gap-1">
         <p className="truncate text-center font-display text-[30px] leading-tight text-amb-ink">{pkg.item}</p>
-        <Steps current={current} percent={percent} Icon={Icon} full={false} animate={animate} />
+        <Steps current={current} percent={percent} Icon={Icon} full={false} large animate={animate} />
       </div>
     );
   }
@@ -57,7 +57,7 @@ export function PackageMeter({ pkg, now, size = "home", animate = false, bare = 
   );
 }
 
-function Steps({ current, percent, Icon, full, animate }: { current: number; percent: number; Icon: LucideIcon; full: boolean; animate: boolean }) {
+function Steps({ current, percent, Icon, full, large = false, animate }: { current: number; percent: number; Icon: LucideIcon; full: boolean; large?: boolean; animate: boolean }) {
   return (
       /* Dots sit 12px in from each end of this padded box. */
       <div className="px-3">
@@ -91,7 +91,7 @@ function Steps({ current, percent, Icon, full, animate }: { current: number; per
           {STEPS.map((step, index) => (
             <span
               key={step.status}
-              className={`absolute top-0 whitespace-nowrap ${full ? "text-lg" : "text-base"} ${index === current ? "font-bold text-amb-ink" : "font-medium text-amb-muted"}`}
+              className={`absolute top-0 whitespace-nowrap ${large ? "text-xl" : full ? "text-lg" : "text-base"} ${index === current ? "font-bold text-amb-ink" : "font-medium text-amb-muted"}`}
               style={{ left: `${(index / LAST) * 100}%`, transform: labelShift(index) }}
             >
               {step.label}

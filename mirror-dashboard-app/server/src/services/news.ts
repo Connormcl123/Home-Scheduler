@@ -20,6 +20,7 @@ type FeedItemWithMedia = {
   mediaThumbnail?: Array<{ $?: { url?: string } }>;
   "content:encoded"?: string;
   content?: string;
+  contentSnippet?: string;
 };
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -56,6 +57,21 @@ function extractImage(item: FeedItemWithMedia): string | null {
   return /<img[^>]+src=["']([^"']+)["']/i.exec(html)?.[1] || null;
 }
 
+const SUMMARY_LENGTH = 420;
+
+/** The feed's opening lines, cut at a sentence where one ends in reach; null when they only repeat the title. */
+export function summaryOf(snippet: string | undefined, title: string): string | null {
+  const text = decodeEntities((snippet ?? "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  if (!text || text === title) return null;
+  if (text.length <= SUMMARY_LENGTH) return text;
+  const cut = text.slice(0, SUMMARY_LENGTH);
+  const sentence = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));
+  return sentence > SUMMARY_LENGTH / 3 ? cut.slice(0, sentence + 1) : `${cut.slice(0, cut.lastIndexOf(" "))}…`;
+}
+
+// Kept so a dropped connection shows the last real stories, never invented ones.
+let lastArticles: NewsArticle[] = [];
+
 export async function getNews(): Promise<NewsArticle[]> {
   const settings = await getSettings();
   const articles: NewsArticle[] = [];
@@ -65,13 +81,15 @@ export async function getNews(): Promise<NewsArticle[]> {
       const feed = await parser.parseURL(feedUrl);
       for (const item of feed.items.slice(0, 5)) {
         const link = item.link || feedUrl;
+        const title = decodeEntities(item.title || "Untitled article");
         articles.push({
           id: crypto.createHash("sha1").update(link).digest("hex"),
-          title: decodeEntities(item.title || "Untitled article"),
+          title,
           source: decodeEntities(feed.title || new URL(feedUrl).hostname),
           link,
           publishedAt: item.isoDate || item.pubDate,
-          imageUrl: extractImage(item as FeedItemWithMedia)
+          imageUrl: extractImage(item as FeedItemWithMedia),
+          summary: summaryOf(item.contentSnippet || item.summary, title)
         });
       }
     } catch (error) {
@@ -79,7 +97,8 @@ export async function getNews(): Promise<NewsArticle[]> {
     }
   }
 
-  return articles.length ? articles.sort((a, b) => String(b.publishedAt || "").localeCompare(String(a.publishedAt || ""))).slice(0, 8) : mockNews();
+  if (articles.length) lastArticles = articles.sort((a, b) => String(b.publishedAt || "").localeCompare(String(a.publishedAt || ""))).slice(0, 8);
+  return lastArticles;
 }
 
 export async function getNewsProviderStatus() {
@@ -87,14 +106,7 @@ export async function getNewsProviderStatus() {
   return {
     provider: "rss",
     configured: settings.rssFeeds.length > 0,
-    message: "RSS reader enabled with mock fallback."
+    message: "RSS reader enabled; the last stories are kept when feeds cannot be reached."
   };
 }
 
-function mockNews(): NewsArticle[] {
-  return [
-    { id: "demo-news-1", title: "Local dashboard ready for the morning", source: "Mock Local", link: "https://example.com", publishedAt: new Date().toISOString() },
-    { id: "demo-news-2", title: "Touchscreen command center provider fallbacks are ready", source: "Mock Home", link: "https://example.com", publishedAt: new Date().toISOString() },
-    { id: "demo-news-3", title: "Family calendar view planned for next phase", source: "Mock Product", link: "https://example.com", publishedAt: new Date().toISOString() }
-  ];
-}
