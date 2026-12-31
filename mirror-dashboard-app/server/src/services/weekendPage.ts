@@ -20,7 +20,8 @@ export function whenText(plan: Pick<WeekendPlan, "start" | "end">, timeZone = co
   const start = new Date(plan.start);
   const end = new Date(plan.end);
   const day = start.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone });
-  const time = (date: Date) => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
+  // Newer ICU puts a narrow no-break space before AM and PM; a plain space reads the same everywhere.
+  const time = (date: Date) => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone }).replace(/\u202f/g, " ");
   return `${day}, ${time(start)} to ${time(end)}`;
 }
 
