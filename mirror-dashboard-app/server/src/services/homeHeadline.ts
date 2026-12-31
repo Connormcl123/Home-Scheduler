@@ -24,8 +24,11 @@ export function localHeadline(input: {
   const startsIn = next ? new Date(next.start).getTime() - now.getTime() : Infinity;
   if (next && startsIn <= 2 * HOUR) return `${next.title.trim()} starts at ${time(new Date(next.start))}.`;
 
-  const arriving = input.packages.filter((pkg) => pkg.status !== "delivered" && (pkg.arrivalEnd ?? pkg.arrivalStart ?? "") >= today && (pkg.arrivalStart ?? "9999") <= today
-    || pkg.status === "out_for_delivery" && !pkg.arrivalStart);
+  // On the van, or on the last day of its window: a window that only opens today may still run for days.
+  const arriving = input.packages.filter((pkg) => {
+    const last = pkg.arrivalEnd ?? pkg.arrivalStart;
+    return pkg.status !== "delivered" && (last === today || (pkg.status === "out_for_delivery" && (!last || last > today)));
+  });
   const overdue = input.tasks.filter((task) => !task.completed && task.dueDate && task.dueDate < today);
   const parts: string[] = [];
   if (arriving.length) parts.push(arriving.length === 1 ? `${arriving[0].item} should arrive today` : `${arriving.length} packages should arrive today`);

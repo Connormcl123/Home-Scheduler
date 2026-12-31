@@ -23,6 +23,11 @@ test("then what arrives today and what is overdue", () => {
   );
 });
 
+test("a delivery window that only opens today is not promised for today", () => {
+  assert.equal(localHeadline({ ...base, packages: [{ item: "Journal", status: "shipped", arrivalStart: "2026-12-31", arrivalEnd: "2027-01-04" }] }), "");
+  assert.equal(localHeadline({ ...base, packages: [{ item: "Journal", status: "out_for_delivery", arrivalStart: "2026-12-31", arrivalEnd: "2027-01-04" }] }), "Journal should arrive today.");
+});
+
 test("an event two days away is not news, and a quiet day says nothing", () => {
   assert.equal(localHeadline({ ...base, events: [event("open gym", at(33, 8))] }), "");
   assert.equal(localHeadline({ ...base, events: [event("Party", at(31, 20))] }), "Later today: Party at 8:00 pm.");
