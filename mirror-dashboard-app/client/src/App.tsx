@@ -18,8 +18,6 @@ import { useFeed } from "./home/useFeed";
 import { TripFocusPanel } from "./travel/TripFocusPanel";
 import { TripIdeaDetail } from "./travel/TripIdeaDetail";
 import { TripIdeasPanel } from "./travel/TripIdeasPanel";
-import { CarouselControls, DealCarousel } from "./travel/DealCarousel";
-import { dealAccent } from "./travel/dealAccent";
 import { safeStorageGet, safeStorageSet } from "./storage";
 import { FINANCE_CATEGORIES } from "@mirror-dashboard/shared";
 import { dateKey, homePackages } from "./packages/packageText";
@@ -84,7 +82,7 @@ import {
   fetchHomePulse,
   fetchMorningStory,
   fetchPackages,
-  fetchTravelDeals, fetchTripFocus,
+  fetchTripFocus,
   sendAssistantMessage,
 } from "./api";
 
