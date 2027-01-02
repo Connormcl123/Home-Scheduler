@@ -341,6 +341,10 @@ export function hidePackage(id: number) {
   return request<PackagesResponse>(`/api/packages/${id}/hide`, { method: "POST" });
 }
 
+export function unhidePackage(id: number) {
+  return request<PackagesResponse>(`/api/packages/${id}/unhide`, { method: "POST" });
+}
+
 /** Without `after`, only where the event list ends (the banner starts there). */
 export function fetchPackageEvents(after?: number) {
   return request<PackageEventsResponse>(`/api/packages/events${after !== undefined ? `?after=${after}` : ""}`);

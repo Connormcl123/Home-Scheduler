@@ -13,12 +13,12 @@ const empty: PackagesResponse = {
 };
 
 async function serve(overrides: Partial<PackagesRouteDeps> = {}) {
-  const calls = { events: [] as Array<number | undefined>, checks: 0, hidden: [] as number[] };
+  const calls = { events: [] as Array<number | undefined>, checks: 0, hidden: [] as number[], restored: [] as number[] };
   const deps: PackagesRouteDeps = {
     list: async () => empty,
     events: async (after) => { calls.events.push(after); return { lastId: 7, events: [] }; },
     checkNow: async () => { calls.checks += 1; },
-    hide: async (id) => { calls.hidden.push(id); return id === 5; },
+    hide: async (id, hidden) => { (hidden ? calls.hidden : calls.restored).push(id); return id === 5; },
     ...overrides
   };
   const app = express();
@@ -68,6 +68,8 @@ test("hiding a package returns the list, or 404 when it is gone", async () => {
     assert.equal((await fetch(`${app.base}/6/hide`, { method: "POST" })).status, 404);
     assert.equal((await fetch(`${app.base}/abc/hide`, { method: "POST" })).status, 404);
     assert.deepEqual(app.calls.hidden, [5, 6]);
+    assert.equal((await fetch(`${app.base}/5/unhide`, { method: "POST" })).status, 200);
+    assert.deepEqual(app.calls.restored, [5]);
   } finally {
     await app.close();
   }

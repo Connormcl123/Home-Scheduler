@@ -43,7 +43,7 @@ Within a minute the Pi reads the last 14 days of shipping emails. Open **Package
 
 - **Sign in again** (Settings or the Packages tab says so): repeat step 4.
 - **Disconnect**: with the tunnel open, `curl -X POST http://localhost:4175/gmail/disconnect`, then remove Home Scheduler at https://myaccount.google.com/permissions.
-- **Something on the wall is not a package**: tap it, then **Not a package**.
+- **Something on the wall should go**: tap its bin. **Undo** shows for ten seconds; later emails about it won't bring it back.
 
 ## What it can see and what it costs
 

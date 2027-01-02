@@ -5,7 +5,7 @@ export type PackagesRouteDeps = {
   list: () => Promise<PackagesResponse>;
   events: (after?: number) => Promise<PackageEventsResponse>;
   checkNow: () => Promise<unknown>;
-  hide: (id: number) => Promise<boolean>;
+  hide: (id: number, hidden: boolean) => Promise<boolean>;
 };
 
 export function createPackagesRouter(deps: PackagesRouteDeps): express.Router {
@@ -26,11 +26,14 @@ export function createPackagesRouter(deps: PackagesRouteDeps): express.Router {
     res.json(await deps.list());
   });
 
-  router.post("/:id/hide", async (req, res) => {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || !(await deps.hide(id))) return res.status(404).json({ error: "That package is gone." });
-    res.json(await deps.list());
-  });
+  // Delete on the wall, and its Undo.
+  for (const action of ["hide", "unhide"]) {
+    router.post(`/:id/${action}`, async (req, res) => {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || !(await deps.hide(id, action === "hide"))) return res.status(404).json({ error: "That package is gone." });
+      res.json(await deps.list());
+    });
+  }
 
   return router;
 }

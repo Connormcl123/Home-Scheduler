@@ -100,10 +100,10 @@ export async function deletePackage(id: number): Promise<string | null> {
   return row?.image_url ?? null;
 }
 
-/** "Not a package": hidden for good; later emails about it stay hidden too. */
-export async function hidePackage(id: number): Promise<boolean> {
+/** Deleted from the wall: kept but hidden, so a later email about it cannot bring it back. Undo un-hides it. */
+export async function hidePackage(id: number, hidden = true): Promise<boolean> {
   const db = await getDb();
-  const result = await db.run("UPDATE packages SET hidden = 1 WHERE id = ?", id);
+  const result = await db.run("UPDATE packages SET hidden = ? WHERE id = ?", hidden ? 1 : 0, id);
   return (result.changes ?? 0) > 0;
 }
 

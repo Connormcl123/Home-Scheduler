@@ -1,10 +1,13 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { Package, RefreshCw, X } from "lucide-react";
+import { Package, RefreshCw, Trash2, Undo2, X } from "lucide-react";
 import type { GmailConnection, PackageView, PackagesResponse } from "@mirror-dashboard/shared";
-import { checkPackagesNow, fetchPackages, hidePackage } from "../api";
+import { checkPackagesNow, fetchPackages, hidePackage, unhidePackage } from "../api";
 import { SlideQr } from "../SlideQr";
 import { PackageMeter } from "./PackageMeter";
 import { arrivalLine, groupByDay, trackingUrl, updatedAgo } from "./packageText";
+
+/** Long enough to notice a slip and reach the button. */
+const UNDO_MS = 10_000;
 
 const ago = (iso: string, now: Date) => updatedAgo(iso, now).replace(/^Updated /, "");
 
@@ -13,7 +16,14 @@ export function PackagesPanel({ focusPackageId, onFocusHandled }: { focusPackage
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<PackageView | null>(null);
+  const [deleted, setDeleted] = useState<PackageView | null>(null);
   const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    if (!deleted) return;
+    const timer = window.setTimeout(() => setDeleted(null), UNDO_MS);
+    return () => window.clearTimeout(timer);
+  }, [deleted]);
 
   const load = useCallback(() => {
     fetchPackages()
@@ -48,12 +58,24 @@ export function PackagesPanel({ focusPackageId, onFocusHandled }: { focusPackage
     }
   }
 
-  async function notAPackage(pkg: PackageView) {
+  async function remove(pkg: PackageView) {
     try {
       setData(await hidePackage(pkg.id));
       setSelected(null);
+      setDeleted(pkg);
+      setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not hide that package.");
+      setError(err instanceof Error ? err.message : "Could not delete that package.");
+    }
+  }
+
+  async function undo(pkg: PackageView) {
+    try {
+      setData(await unhidePackage(pkg.id));
+      setDeleted(null);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not bring that package back.");
     }
   }
 
@@ -70,7 +92,7 @@ export function PackagesPanel({ focusPackageId, onFocusHandled }: { focusPackage
         <SetupSteps />
       ) : (
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_420px] gap-5">
-          <div className="min-h-0 overflow-y-auto overscroll-contain pr-1">
+          <div className="min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain pr-1">
             {!data && <p className="text-2xl text-amb-muted">Loading packages...</p>}
             {data && !groups.length && (
               <div className="rounded-[28px] border border-amb-border bg-amb-card p-8 text-2xl text-amb-muted">Nothing on the way.</div>
@@ -80,11 +102,11 @@ export function PackagesPanel({ focusPackageId, onFocusHandled }: { focusPackage
                 <h2 className="mb-3 text-2xl font-semibold text-amb-ink">{group.heading}</h2>
                 <div className="flex flex-col gap-4">
                   {group.packages.map((pkg) => (
+                    <div key={pkg.id} className="flex items-start rounded-[28px] border border-amb-border bg-amb-card shadow-ambient">
                     <button
-                      key={pkg.id}
                       type="button"
                       onClick={() => setSelected(pkg)}
-                      className="flex flex-col gap-4 rounded-[28px] border border-amb-border bg-amb-card p-6 text-left shadow-ambient active:scale-[0.99]"
+                      className="flex min-w-0 flex-1 flex-col gap-4 p-6 pr-2 text-left active:opacity-70"
                     >
                       <PackageMeter pkg={pkg} now={now} size="full" />
                       <div className="flex flex-wrap gap-x-6 gap-y-1 text-lg text-amb-muted">
@@ -94,6 +116,8 @@ export function PackagesPanel({ focusPackageId, onFocusHandled }: { focusPackage
                         <span>{updatedAgo(pkg.updatedAt, now)}</span>
                       </div>
                     </button>
+                    <button type="button" onClick={() => void remove(pkg)} aria-label={`Delete ${pkg.item}`} className="m-4 flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-amb-well text-amb-ink active:scale-95"><Trash2 className="h-7 w-7" /></button>
+                    </div>
                   ))}
                 </div>
               </section>
@@ -106,7 +130,8 @@ export function PackagesPanel({ focusPackageId, onFocusHandled }: { focusPackage
               {data && !data.delivered.length && <p className="mt-3 text-lg text-amb-muted">Nothing delivered in the last 7 days.</p>}
               <div className="mt-3 flex flex-col gap-2">
                 {data?.delivered.map((pkg) => (
-                  <button key={pkg.id} type="button" onClick={() => setSelected(pkg)} className="flex items-center gap-3 rounded-2xl bg-amb-well p-3 text-left active:scale-[0.99]">
+                  <div key={pkg.id} className="flex items-center rounded-2xl bg-amb-well">
+                  <button type="button" onClick={() => setSelected(pkg)} className="flex min-w-0 flex-1 items-center gap-3 p-3 text-left active:opacity-70">
                     {pkg.imageUrl
                       ? <img src={pkg.imageUrl} alt="" className="h-12 w-12 shrink-0 rounded-xl bg-white object-cover" />
                       : <Package className="h-8 w-8 shrink-0 text-amb-muted" />}
@@ -115,6 +140,8 @@ export function PackagesPanel({ focusPackageId, onFocusHandled }: { focusPackage
                       <span className="block truncate text-base text-amb-muted">{arrivalLine(pkg, now)}</span>
                     </span>
                   </button>
+                  <button type="button" onClick={() => void remove(pkg)} aria-label={`Delete ${pkg.item}`} className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-amb-ink active:scale-95"><Trash2 className="h-7 w-7" /></button>
+                  </div>
                 ))}
               </div>
             </section>
@@ -123,7 +150,15 @@ export function PackagesPanel({ focusPackageId, onFocusHandled }: { focusPackage
         </div>
       )}
 
-      {selected && <PackageSheet pkg={selected} now={now} onClose={() => setSelected(null)} onHide={() => notAPackage(selected)} />}
+      {selected && <PackageSheet pkg={selected} now={now} onClose={() => setSelected(null)} onDelete={() => void remove(selected)} />}
+      {deleted && (
+        <div role="status" className="fixed bottom-8 left-1/2 z-40 flex max-w-4xl -translate-x-1/2 items-center gap-6 rounded-[24px] border border-amb-border bg-amb-sheet p-4 pl-7 shadow-2xl">
+          <p className="min-w-0 truncate text-2xl font-semibold text-amb-ink">Deleted {deleted.item}</p>
+          <button type="button" onClick={() => void undo(deleted)} className="flex min-h-16 shrink-0 items-center gap-3 rounded-2xl bg-amb-accent px-7 text-xl font-bold text-amb-accent-ink active:scale-95">
+            <Undo2 className="h-6 w-6" />Undo
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -169,7 +204,7 @@ function SetupSteps() {
   );
 }
 
-function PackageSheet({ pkg, now, onClose, onHide }: { pkg: PackageView; now: Date; onClose: () => void; onHide: () => void }) {
+function PackageSheet({ pkg, now, onClose, onDelete }: { pkg: PackageView; now: Date; onClose: () => void; onDelete: () => void }) {
   const url = trackingUrl(pkg);
   const rows: Array<[string, string | null]> = [
     ["Store", pkg.store],
@@ -209,8 +244,8 @@ function PackageSheet({ pkg, now, onClose, onHide }: { pkg: PackageView; now: Da
           </div>
           {url && <SlideQr url={url} label="Scan to track on your phone" />}
         </div>
-        <button type="button" onClick={onHide} className="min-h-14 self-start rounded-2xl border border-amb-border bg-amb-card px-6 text-xl font-semibold text-amb-ink active:scale-95">
-          Not a package
+        <button type="button" onClick={onDelete} className="flex min-h-16 items-center gap-3 self-start rounded-2xl border border-amb-border bg-amb-card px-7 text-xl font-semibold text-amb-ink active:scale-95">
+          <Trash2 className="h-6 w-6" />Delete
         </button>
       </div>
     </div>

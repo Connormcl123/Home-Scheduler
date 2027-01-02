@@ -73,6 +73,15 @@ test("hiding a package that does not exist reports false", async () => {
   assert.equal(await store.hidePackage(123456), false);
 });
 
+test("undoing a delete puts the package back", async () => {
+  await reset();
+  const id = await store.createPackage(fields({ item: "Slip" }), null, now);
+  await store.hidePackage(id);
+  assert.deepEqual((await store.listPackageViews(now, TZ)).active, []);
+  assert.equal(await store.hidePackage(id, false), true);
+  assert.deepEqual((await store.listPackageViews(now, TZ)).active.map((pkg) => pkg.id), [id]);
+});
+
 test("events: first the end of the list, then newer events for visible packages", async () => {
   await reset();
   const before = await store.listEvents();
