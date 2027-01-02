@@ -25,8 +25,8 @@ import { quietTimes, timeOf, weatherLines } from "./home/homeText";
 import { Rise, useFirstEntrance } from "./home/Rise";
 import { guardWindowOpen } from "./kioskGuard";
 import { acceptsDragScroll, dragAxis, flingStep, releaseVelocity, type ScrollSample } from "./dragScroll";
-import type { ShareImport, ApiIntegrationStatus, HomeCard, HomeCardKind, MealPlanEntry, PackageEvent, PackagesResponse, Recipe, StorySlideKind, HomePulse, MorningStory, StorySlide, TravelDeal, AssistantAction, AssistantConversationSummary, AssistantStatus, CalendarEvent, DashboardSummary, FinanceQuote, FinanceTransaction, FinanceWatchlistItem, GroceryItem, GroceryStatus, NewsArticle, Note, PersonalFinanceSummary, PlaidConnectionStatus, Priority, RssFeed, Task, TravelInspiration, TravelItineraryResult } from "@mirror-dashboard/shared";
-import { ArrowDownRight, ArrowUp, ArrowUpRight, BedDouble, Bot, ChefHat, UtensilsCrossed, Send, CalendarDays, Car, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CreditCard, DollarSign, ExternalLink, Home, Landmark, Luggage, MapPinned, Moon, PieChart, Plane, Play, Route, type LucideIcon, Newspaper, Package, Plus, Power, RefreshCw, Save, Settings, ShoppingBasket, Sparkles, StickyNote, SunMedium, Trash2, Utensils, Wallet, Wifi, WifiOff, X } from "lucide-react";
+import type { ShareImport, ApiIntegrationStatus, HomeCard, HomeCardKind, MealPlanEntry, PackageEvent, PackagesResponse, Recipe, StorySlideKind, HomePulse, MorningStory, StorySlide, TravelDeal, AssistantAction, AssistantConversationSummary, AssistantStatus, CalendarEvent, DashboardSummary, FinanceQuote, FinanceTransaction, FinanceWatchlistItem, GroceryItem, GroceryStatus, NewsArticle, PersonalFinanceSummary, PlaidConnectionStatus, Priority, RssFeed, Task, TravelInspiration, TravelItineraryResult } from "@mirror-dashboard/shared";
+import { ArrowDownRight, ArrowUp, ArrowUpRight, BedDouble, Bot, ChefHat, UtensilsCrossed, Send, CalendarDays, Car, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CreditCard, DollarSign, ExternalLink, Home, Landmark, Luggage, MapPinned, Moon, PieChart, Plane, Play, Route, type LucideIcon, Newspaper, Package, Plus, Power, RefreshCw, Settings, ShoppingBasket, Sparkles, SunMedium, Trash2, Utensils, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import {
   createGroceryItem,
   createPlaidLinkToken,
@@ -37,7 +37,6 @@ import {
   clearGroceryList,
   setDisplayPower,
   deleteGroceryItem,
-  deleteNote,
   deleteRssFeed,
   deleteTask,
   deleteTravelInspiration,
@@ -46,8 +45,6 @@ import {
   fetchTodayTasks,
   fetchGroceryItems,
   fetchIntegrationStatus,
-  fetchNote,
-  fetchNotes,
   fetchPersonalFinanceSummary,
   fetchPlaidStatus,
   fetchRssFeeds,
@@ -58,7 +55,6 @@ import {
   retryShare,
   fetchWatchlist,
   generateTravelItinerary,
-  saveNote,
   exchangePlaidPublicToken,
   syncPlaidFinance,
   updateFinanceTransactionCategory,
@@ -86,7 +82,7 @@ import {
   sendAssistantMessage,
 } from "./api";
 
-type View = "home" | "calendar" | "grocery" | "recipes" | "tasks" | "notes" | "finance" | "travel" | "assistant" | "packages" | "network" | "settings";
+type View = "home" | "calendar" | "grocery" | "recipes" | "tasks" | "finance" | "travel" | "assistant" | "packages" | "network" | "settings";
 type CalendarMode = "Day" | "Week" | "Month" | "Schedule";
 type TravelTripType = "low-effort" | "beach" | "new-england" | "city" | "nature" | "splurge";
 
@@ -173,7 +169,6 @@ const navItems: Array<{ view: View; label: string; icon: LucideIcon }> = [
   { view: "grocery", label: "Grocery", icon: ShoppingBasket },
   { view: "recipes", label: "Recipes", icon: ChefHat },
   { view: "tasks", label: "Tasks", icon: CheckCircle2 },
-  { view: "notes", label: "Notes", icon: StickyNote },
   { view: "finance", label: "Finance", icon: Landmark },
   { view: "travel", label: "Travel", icon: Plane },
   { view: "assistant", label: "Assistant", icon: Bot },
@@ -599,7 +594,6 @@ function DashboardApp() {
     if (view === "grocery") return <GroceryPanel />;
     if (view === "recipes") return <RecipesPanel onChanged={refreshDashboard} refreshKey={shareVersion} focusRecipeId={focusRecipeId} onFocusHandled={clearFocusRecipe} />;
     if (view === "tasks") return <TaskPanel initialTasks={dashboard.tasks} onChanged={refreshDashboard} />;
-    if (view === "notes") return <NotesPanel onChanged={refreshDashboard} />;
     if (view === "finance") return <FinancePanel quotes={dashboard.finance.quotes} initialSummary={dashboard.finance.personal} />;
     if (view === "travel") return <TravelPanel focusDealId={focusDealId} refreshKey={shareVersion} showSaved={savedTripsKey} onShowSavedHandled={clearShowSaved} />;
     if (view === "assistant") return <AssistantPanel onChanged={refreshDashboard} />;
@@ -2551,55 +2545,6 @@ function TaskPanel({ initialTasks, onChanged }: { initialTasks: Task[]; onChange
             </select>
             <button onClick={() => deleteTask(task.id).then(reload)} className="touch-button bg-rose-100 text-rose-700"><Trash2 className="h-6 w-6" /></button>
           </div>
-        ))}
-      </div>
-    </Card>
-  );
-}
-
-function NotesPanel({ onChanged }: { onChanged: () => void }) {
-  const [date, setDate] = useState(today());
-  const [body, setBody] = useState("");
-  const [notes, setNotes] = useState<Note[]>([]);
-
-  async function load(selectedDate = date) {
-    const [note, allNotes] = await Promise.all([fetchNote(selectedDate), fetchNotes()]);
-    setBody(note?.body || "");
-    setNotes(allNotes);
-  }
-
-  useEffect(() => {
-    load().catch(() => undefined);
-  }, []);
-
-  async function save() {
-    await saveNote(date, body);
-    await load(date);
-    onChanged();
-  }
-
-  async function remove() {
-    await deleteNote(date);
-    setBody("");
-    await load(date);
-    onChanged();
-  }
-
-  return (
-    <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <SectionTitle icon={StickyNote} title="Notes" />
-      <div className="mt-4 grid shrink-0 grid-cols-[260px_120px_120px] gap-3">
-        <input value={date} onChange={(event) => { setDate(event.target.value); load(event.target.value).catch(() => undefined); }} className="touch-input" type="date" />
-        <button onClick={save} className="touch-button bg-sky-600 text-white"><Save className="h-6 w-6" /></button>
-        <button onClick={remove} className="touch-button bg-rose-100 text-rose-700"><Trash2 className="h-6 w-6" /></button>
-      </div>
-      <textarea className="mt-4 min-h-0 flex-1 w-full resize-none rounded-2xl border border-amb-border bg-amb-well p-5 text-3xl text-amb-ink leading-relaxed outline-none focus:ring-4 focus:ring-sky-200" value={body} onChange={(event) => setBody(event.target.value)} placeholder="Write today's note..." />
-      <div className="mt-4 flex shrink-0 gap-3 overflow-x-auto pb-2">
-        {notes.map((note) => (
-          <button key={note.id} onClick={() => { setDate(note.date); setBody(note.body); }} className="min-w-48 rounded-2xl bg-amb-well p-4 text-left">
-            <p className="font-bold">{note.date}</p>
-            <p className="truncate text-amb-muted">{note.body || "Empty note"}</p>
-          </button>
         ))}
       </div>
     </Card>

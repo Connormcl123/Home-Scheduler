@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
-import { ChefHat, Landmark, Newspaper, Plane, ShoppingBasket, StickyNote } from "lucide-react";
-import type { DashboardSummary, GroceryItem, MealPlanEntry, NewsArticle, Note, TravelDeal } from "@mirror-dashboard/shared";
-import { fetchGroceryItems, fetchMealPlan, fetchNotes, fetchTravelDeals } from "../api";
+import { useState } from "react";
+import { ChefHat, Landmark, Newspaper, Plane, ShoppingBasket } from "lucide-react";
+import type { DashboardSummary, GroceryItem, MealPlanEntry, NewsArticle, TravelDeal } from "@mirror-dashboard/shared";
+import { fetchGroceryItems, fetchMealPlan, fetchTravelDeals } from "../api";
 import { dateKey } from "../packages/packageText";
 import { budgetLine, dollars, freshDeals, moneyPace } from "./homeText";
 import { DayRail } from "./DayRail";
@@ -14,7 +14,7 @@ import { useFeed } from "./useFeed";
 import { CarouselControls, DealCarousel, useCarouselIndex } from "../travel/DealCarousel";
 import { dealAccent } from "../travel/dealAccent";
 
-export type HomeTarget = "calendar" | "tasks" | "grocery" | "recipes" | "notes" | "finance" | "travel";
+export type HomeTarget = "calendar" | "tasks" | "grocery" | "recipes" | "finance" | "travel";
 
 /**
  * Home below the clock: every tab drawn in its own form rather than a grid of
@@ -43,13 +43,6 @@ export function HomeBoard({
   const grocery = useFeed(() => fetchGroceryItems(true), 60_000);
   const deals = freshDeals(useFeed(fetchTravelDeals, 300_000).data?.deals ?? [], now);
   const tiktok = useTikTok();
-  const [note, setNote] = useState<Note | null>(null);
-  useEffect(() => {
-    const load = () => fetchNotes().then((notes) => setNote(dashboard.todayNote ?? latest(notes))).catch(() => undefined);
-    load();
-    const timer = window.setInterval(load, 300_000);
-    return () => window.clearInterval(timer);
-  }, [dashboard.todayNote]);
   const hasTikTok = tiktok.clips.length > 0 || tiktok.ideas.length > 0;
 
   return (
@@ -61,7 +54,6 @@ export function HomeBoard({
       <div className="grid min-h-0 flex-1 grid-cols-3 gap-x-14">
         <Rise step={4} className="flex min-h-0 min-w-0 flex-col gap-5">
           <TaskList tasks={dashboard.tasks} ready={ready} now={now} onOpen={() => onNavigate("tasks")} />
-          {note && <NoteQuote note={note} onOpen={() => onNavigate("notes")} />}
         </Rise>
         <Rise step={5} className="flex min-h-0 min-w-0 flex-col gap-4">
           <Dinner meals={meals.data} failed={meals.failed} now={now} onOpen={() => onNavigate("recipes")} />
@@ -144,23 +136,6 @@ function Headlines({ articles, onOpen }: { articles: NewsArticle[]; onOpen: (art
           </button>
         ))}
       </div>
-    </section>
-  );
-}
-
-function latest(notes: Note[]): Note | null {
-  return notes.reduce<Note | null>((best, note) => (!best || note.updatedAt > best.updatedAt ? note : best), null);
-}
-
-/** The latest note, set like something left on the counter. */
-function NoteQuote({ note, onOpen }: { note: Note; onOpen: () => void }) {
-  const left = new Date(`${note.date}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
-  return (
-    <section aria-label="Notes" className="shrink-0">
-      <SectionHead icon={StickyNote} title="Notes" aside={`Left ${left}`} onOpen={onOpen} />
-      <button type="button" onClick={onOpen} className="block w-full text-left active:opacity-60">
-        <span className="line-clamp-2 font-display text-[30px] italic leading-[1.2] text-amb-ink">{note.body}</span>
-      </button>
     </section>
   );
 }

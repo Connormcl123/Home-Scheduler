@@ -1,4 +1,4 @@
-import type { BudgetSummary, BudgetView, TripArrangements, TripFocus, TripPlan, TripSelection, ShareImport, ShareKind, ShareResult, ApiIntegrationStatus, CalendarEvent, GroceryPushResult, MealPlanEntry, Recipe, HomePulse, MorningStory, TravelDealsResponse, AssistantChatResponse, AssistantConversation, AssistantConversationSummary, AssistantStatus, DashboardSummary, FinanceCategoryRule, FinanceTransaction, FinanceWatchlistItem, GroceryItem, GroceryStatus, Note, PersonalFinanceSummary, PlaidConnectionStatus, Priority, RssFeed, Task, TravelInspiration, TravelItineraryResult, PackageEventsResponse, PackagesResponse, NetworkDeviceKind, NetworkOverview, PostedClip, TikTokSuggestion } from "@mirror-dashboard/shared";
+import type { BudgetSummary, BudgetView, TripArrangements, TripFocus, TripPlan, TripSelection, ShareImport, ShareKind, ShareResult, ApiIntegrationStatus, CalendarEvent, GroceryPushResult, MealPlanEntry, Recipe, HomePulse, MorningStory, TravelDealsResponse, AssistantChatResponse, AssistantConversation, AssistantConversationSummary, AssistantStatus, DashboardSummary, FinanceCategoryRule, FinanceTransaction, FinanceWatchlistItem, GroceryItem, GroceryStatus, PersonalFinanceSummary, PlaidConnectionStatus, Priority, RssFeed, Task, TravelInspiration, TravelItineraryResult, PackageEventsResponse, PackagesResponse, NetworkDeviceKind, NetworkOverview, PostedClip, TikTokSuggestion } from "@mirror-dashboard/shared";
 
 export async function fetchDashboard(): Promise<DashboardSummary> {
   const response = await fetch("/api/dashboard");
@@ -42,22 +42,6 @@ export function updateTask(id: number, input: Partial<{ title: string; notes: st
 
 export function deleteTask(id: number) {
   return request<void>(`/api/tasks/${id}`, { method: "DELETE" });
-}
-
-export function fetchNotes() {
-  return request<Note[]>("/api/notes");
-}
-
-export function fetchNote(date: string) {
-  return request<Note | null>(`/api/notes/${date}`);
-}
-
-export function saveNote(date: string, body: string) {
-  return request<Note>("/api/notes", { method: "POST", body: JSON.stringify({ date, body }) });
-}
-
-export function deleteNote(date: string) {
-  return request<void>(`/api/notes/${date}`, { method: "DELETE" });
 }
 
 export function fetchRssFeeds() {

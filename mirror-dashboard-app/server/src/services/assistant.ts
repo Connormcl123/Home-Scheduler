@@ -4,7 +4,6 @@ import { config } from "../config.js";
 import { getCalendarEvents } from "./calendar.js";
 import { createGroceryItem, listGroceryItems, updateGroceryItem } from "./grocery.js";
 import { createLocalCalendarEvent } from "./localCalendar.js";
-import { getNoteByDate, upsertNote } from "./notes.js";
 import { createTask, deleteTask, listTasks, updateTask } from "./tasks.js";
 import { getWeather } from "./weather.js";
 import { eventWhen, todayIso } from "../utils/dates.js";
@@ -134,26 +133,6 @@ const tools: Anthropic.Tool[] = [
     }
   },
   {
-    name: "get_note",
-    description: "Read the daily note for a given date.",
-    input_schema: {
-      type: "object",
-      properties: { date: { type: "string", description: "Date as YYYY-MM-DD. Defaults to today." } }
-    }
-  },
-  {
-    name: "save_note",
-    description: "Write or replace the daily note for a date. Read the existing note first when adding to it.",
-    input_schema: {
-      type: "object",
-      properties: {
-        date: { type: "string", description: "Date as YYYY-MM-DD. Defaults to today." },
-        body: { type: "string" }
-      },
-      required: ["body"]
-    }
-  },
-  {
     name: "list_recipes",
     description: "List the household's saved recipes, with their ids.",
     input_schema: { type: "object", properties: {} }
@@ -270,16 +249,6 @@ const handlers: Record<string, ToolHandler> = {
     ctx.refresh.add("calendar");
     return event;
   },
-  async get_note(input) {
-    return getNoteByDate(input?.date || todayIso());
-  },
-  async save_note(input, ctx) {
-    const date = input.date || todayIso();
-    const note = await upsertNote(date, String(input.body));
-    ctx.actions.push({ tool: "save_note", summary: `Saved the note for ${date}` });
-    ctx.refresh.add("notes");
-    return note;
-  },
   async get_weather() {
     return (await getWeather()) ?? { error: "The weather service cannot be reached right now." };
   },
@@ -319,7 +288,7 @@ const SYSTEM_PROMPT = [
   "You are the household assistant built into a family command-center dashboard.",
   "It runs on a wall-mounted touchscreen in the home, so anyone in the household might be talking to you.",
   "",
-  "Your tools read and write the same tasks, grocery list, calendar, and daily notes shown on screen.",
+  "Your tools read and write the same tasks, grocery list and calendar shown on screen.",
   "Use them instead of guessing. When someone asks you to change something, make the change and confirm it",
   "in one short sentence. When you need an id to complete or update something, list the items first and",
   "match on what the person described.",
@@ -355,11 +324,10 @@ function getClient() {
 
 async function buildLiveContext() {
   const now = new Date();
-  const [tasks, grocery, events, note] = await Promise.all([
+  const [tasks, grocery, events] = await Promise.all([
     listTasks({ today: todayIso() }),
     listGroceryItems({ activeOnly: true }),
-    getCalendarEvents(),
-    getNoteByDate(todayIso())
+    getCalendarEvents()
   ]);
 
   const openTasks = tasks
@@ -389,9 +357,7 @@ async function buildLiveContext() {
     groceryLines || "- none",
     "",
     "Next calendar events:",
-    eventLines || "- none",
-    "",
-    note ? `Today's note: ${note.body}` : "No note saved for today."
+    eventLines || "- none"
   ].join("\n");
 }
 
