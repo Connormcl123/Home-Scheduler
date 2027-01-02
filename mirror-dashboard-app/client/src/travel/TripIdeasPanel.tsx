@@ -146,7 +146,7 @@ function TripAtAGlance({ deal, onOpen }: { deal: TravelDeal; onOpen: () => void 
             <h3 className="text-2xl font-bold text-amb-ink">Where the money goes</h3>
             <div className="mt-3 space-y-3">
               {bars.slice(0, 5).map((bar) => (
-                <div key={bar.label} className="grid grid-cols-[minmax(0,11rem)_1fr_5.5rem] items-center gap-4 text-xl text-amb-ink">
+                <div key={bar.label} className="grid grid-cols-[minmax(0,14rem)_1fr_5.5rem] items-center gap-4 text-xl text-amb-ink">
                   <span className="truncate">{bar.label}</span>
                   <span className="h-5" aria-hidden><span className="block h-full rounded-r-[4px] bg-amb-accent" style={{ width: `${Math.max(2, bar.share * 100)}%` }} /></span>
                   <span className="text-right font-bold tabular-nums">{bar.amount}</span>

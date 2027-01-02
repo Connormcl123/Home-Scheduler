@@ -150,7 +150,7 @@ const entry = (properties: Record<string, unknown>) => ({ type: "object", proper
 const SCHEMA = entry({
   mustKnow: {
     type: "array",
-    items: entry({ title: text("The takeaway itself in two to five words, e.g. Visa needed first, or Bring small US cash."), glance: text("The most important specifics in nine words or fewer, no more certain than the detail."), detail: text("One or two short sentences with the specifics."), sourceUrl: text("The exact address of the page this came from.") })
+    items: entry({ title: text("The takeaway itself in two to five words, e.g. Visa needed first, or Bring small US cash."), glance: text("The most important specifics in nine words or fewer, no more certain than the detail. For the travel advisory, name the main dangers, never a partial list of places to avoid."), detail: text("One or two short sentences with the specifics."), sourceUrl: text("The exact address of the page this came from.") })
   },
   ideas: {
     type: "array",

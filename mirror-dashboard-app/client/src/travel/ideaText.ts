@@ -11,9 +11,9 @@ export function byCost(deals: TravelDeal[]): TravelDeal[] {
   return [...deals].sort((a, b) => (amountOf(a.estCost) ?? Infinity) - (amountOf(b.estCost) ?? Infinity));
 }
 
-/** "Williamsburg, Virginia" fits a tile as "Williamsburg". */
+/** "Williamsburg, Virginia" fits a tile as "Williamsburg"; "Washington, D.C." needs all of it. */
 export function shortPlace(destination: string): string {
-  return destination.split(",")[0].trim();
+  return /\bD\.?C\b/.test(destination) ? destination : destination.split(",")[0].trim();
 }
 
 /** "Long weekend (3 nights)" is said at a glance by "3 nights". */

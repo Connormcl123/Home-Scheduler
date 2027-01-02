@@ -17,6 +17,7 @@ test("ideas run cheapest first, unpriced last", () => {
 
 test("names, lengths and dates are shortened for the wall", () => {
   assert.equal(shortPlace("Williamsburg, Virginia"), "Williamsburg");
+  assert.equal(shortPlace("Washington, D.C."), "Washington, D.C.");
   assert.equal(shortLength("Long weekend (3 nights)"), "3 nights");
   assert.equal(shortLength("5 days"), "5 days");
   assert.equal(shortLength(null), null);

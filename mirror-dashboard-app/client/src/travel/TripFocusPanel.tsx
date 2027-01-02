@@ -162,7 +162,7 @@ function Hero({ trip, status, onLook, onEdit }: { trip: TripFocus; status: strin
   const days = daysToGo(trip.startDate, now);
   const button = "touch-button gap-3 bg-white px-6 text-slate-900";
   return (
-    <header className="relative flex min-h-[230px] shrink-0 items-end justify-between gap-8 overflow-hidden rounded-[28px] bg-sky-900 p-7 text-white">
+    <header className="relative flex min-h-[210px] shrink-0 items-end justify-between gap-8 overflow-hidden rounded-[28px] bg-sky-900 px-7 py-5 text-white">
       {photo && <img src={photo} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
       <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/55 to-slate-950/30" />
       <div className="relative min-w-0">
@@ -299,7 +299,7 @@ function Ideas({ ideas, onOpen }: { ideas: TripFocus["ideas"]; onOpen: (idea: Tr
   const shown = Math.min(page, pages - 1);
   const arrow = "grid w-16 shrink-0 place-items-center rounded-2xl bg-amb-card text-amb-ink active:scale-95 disabled:opacity-30";
   return (
-    <section aria-label="Ideas" className="flex h-[250px] shrink-0 gap-3">
+    <section aria-label="Ideas" className="flex h-[230px] shrink-0 gap-3">
       {pages > 1 && <button onClick={() => setPage(shown - 1)} disabled={shown === 0} aria-label="Earlier ideas" className={arrow}><ChevronLeft className="h-9 w-9" /></button>}
       <div className="grid min-w-0 flex-1 grid-cols-5 gap-3">
         {ideas.slice(shown * IDEAS_PER_PAGE, (shown + 1) * IDEAS_PER_PAGE).map((idea) => (
