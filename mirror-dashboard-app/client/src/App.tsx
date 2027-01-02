@@ -16,7 +16,8 @@ import { isWholeDay } from "./calendar/eventTime";
 import { BudgetsPanel } from "./finance/BudgetsPanel";
 import { useFeed } from "./home/useFeed";
 import { TripFocusPanel } from "./travel/TripFocusPanel";
-import { TripPlanner } from "./travel/TripPlanner";
+import { TripIdeaDetail } from "./travel/TripIdeaDetail";
+import { TripIdeasPanel } from "./travel/TripIdeasPanel";
 import { CarouselControls, DealCarousel } from "./travel/DealCarousel";
 import { dealAccent } from "./travel/dealAccent";
 import { safeStorageGet, safeStorageSet } from "./storage";
@@ -84,7 +85,6 @@ import {
   fetchMorningStory,
   fetchPackages,
   fetchTravelDeals, fetchTripFocus,
-  refreshTravelDeals,
   sendAssistantMessage,
 } from "./api";
 
@@ -1006,7 +1006,7 @@ function HomePanel({
         onOpenNews={(item) => setArticle({ kind: "news", title: item.title, detail: item.summary ?? "", urgency: "later", imageUrl: item.imageUrl, link: item.link, source: item.source })}
       />
 
-      {deal && <TravelDealDetailView deal={deal} onClose={() => setDeal(null)} />}
+      {deal && <TripIdeaDetail deal={deal} onClose={() => setDeal(null)} />}
       {article && <ArticleReader card={article} onClose={() => setArticle(null)} />}
       {storyOpen && story && <MorningStoryPlayer story={story} onClose={() => setStoryOpen(false)} />}
     </div>
@@ -1318,7 +1318,7 @@ function NavDragPreview({ item, drag, active }: { item?: { view: View; label: st
 
 function CalendarPanel({ events, onChanged }: { events: CalendarEvent[]; onChanged: () => void }) {
   const [weekEvents, setWeekEvents] = useState(events.map(normalizeEventEnd));
-  const [calendarMode, setCalendarMode] = useState<CalendarMode>("Week");
+  const [calendarMode, setCalendarMode] = useState<CalendarMode>("Month");
   const [isEventModalOpen, setIsEventModalOpen] = useState(false);
   const [newEventTitle, setNewEventTitle] = useState("");
   const [newEventDate, setNewEventDate] = useState(today());
@@ -3699,258 +3699,10 @@ function TravelPanel({ focusDealId, refreshKey = 0, showSaved = 0, onShowSavedHa
         ))}
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
-        {tab === "ideas" && <TravelDealsPanel focusDealId={focusDealId} />}
+        {tab === "ideas" && <TripIdeasPanel focusDealId={focusDealId} />}
         {tab === "focus" && <TripFocusPanel trip={focus.data} failed={focus.failed} onChange={focus.setData} />}
         {tab === "planner" && <TravelHubPanel refreshKey={refreshKey} />}
       </div>
-    </div>
-  );
-}
-
-function TravelDealsPanel({ focusDealId }: { focusDealId?: number | null }) {
-  const [state, setState] = useState<TravelDealsResponse | null>(null);
-  const [index, setIndex] = useState(0);
-  const [expanded, setExpanded] = useState<TravelDeal | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    fetchTravelDeals()
-      .then((data) => {
-        setState(data);
-        // Arriving from a Home card: land on that trip and open it, rather
-        // than dropping the person on the first card to hunt for it.
-        const wanted = focusDealId ? data.deals.findIndex((deal) => deal.id === focusDealId) : -1;
-        setIndex(wanted >= 0 ? wanted : 0);
-        if (wanted >= 0) setExpanded(data.deals[wanted]);
-      })
-      .catch((err: Error) => setError(err.message));
-  }, [focusDealId]);
-
-  async function refresh() {
-    setBusy(true);
-    setError("");
-    try {
-      const data = await refreshTravelDeals();
-      setState(data);
-      setIndex(0);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not refresh trip ideas.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const deals = state?.deals ?? [];
-
-  function step(direction: number) {
-    if (!deals.length) return;
-    setIndex((current) => Math.min(deals.length - 1, Math.max(0, current + direction)));
-  }
-
-  return (
-    <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex shrink-0 items-center justify-between">
-        <SectionTitle icon={Luggage} title="Trip ideas" />
-        <div className="flex items-center gap-3">
-          {state?.generatedFor && (
-            <span className="text-lg font-semibold text-amb-muted">{state.generatedFor}</span>
-          )}
-          {state?.canRefresh && (
-            <button
-              onClick={refresh}
-              disabled={busy}
-              className="touch-button w-20 bg-amb-card text-amb-muted disabled:opacity-40"
-              aria-label="Refresh trip ideas"
-            >
-              <RefreshCw className={`h-7 w-7 ${busy ? "animate-spin" : ""}`} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {error && <p className="mt-3 shrink-0 text-xl font-semibold text-rose-600 dark:text-rose-400">{error}</p>}
-
-      {state && state.status !== "ready" && (
-        <div className="mt-4 rounded-2xl bg-amber-100 p-5 text-xl font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
-          {state.reason}
-        </div>
-      )}
-
-      {busy && !deals.length && (
-        <p className="mt-6 text-2xl text-amb-muted">Planning fresh trips...</p>
-      )}
-
-      {deals.length > 0 && (
-        <>
-          <div className="mt-4 flex min-h-0 flex-1">
-            <DealCarousel deals={deals} index={index} onIndex={setIndex} onOpen={setExpanded} accentOf={dealAccent}>
-              {(deal, centred) => (
-                // One padded box filling the card, so the chips stay on it however long the hook runs.
-                <div className="relative flex h-full flex-col justify-between gap-3 p-7">
-                  <div className="min-h-0 flex-1 overflow-hidden">
-                    <span className="text-5xl leading-none">{deal.emoji}</span>
-                    <p className="mt-3 text-4xl font-black leading-tight">{deal.destination}</p>
-                    <p className="text-xl font-semibold text-white/80">{deal.country}</p>
-                    <p className="mt-3 text-2xl font-bold leading-snug">{deal.headline}</p>
-                    {centred && <p className="mt-3 line-clamp-2 text-xl leading-snug text-white/90">{deal.hook}</p>}
-                  </div>
-                  <div className="mt-3 flex shrink-0 flex-wrap gap-2 text-lg font-bold">
-                    {deal.tripLength && <span className="rounded-full bg-white/25 px-4 py-2">{deal.tripLength}</span>}
-                    {deal.estCost && <span className="rounded-full bg-white/25 px-4 py-2">{deal.estCost}</span>}
-                    {deal.bestMonths && <span className="rounded-full bg-white/25 px-4 py-2">{deal.bestMonths}</span>}
-                  </div>
-                </div>
-              )}
-            </DealCarousel>
-          </div>
-
-          <div className="mt-4 flex shrink-0 items-center justify-center gap-5">
-            <button
-              onClick={() => step(-1)}
-              disabled={index === 0}
-              className="touch-button w-20 bg-amb-card text-amb-muted disabled:opacity-30"
-              aria-label="Previous trip"
-            >
-              <ChevronLeft className="h-8 w-8" />
-            </button>
-            <div className="flex items-center gap-2">
-              {deals.map((deal, position) => (
-                <button
-                  key={deal.id}
-                  onClick={() => setIndex(position)}
-                  aria-label={`Go to ${deal.destination}`}
-                  className={`h-4 rounded-full transition-all ${position === index ? "w-10 bg-sky-600" : "w-4 bg-slate-300 dark:bg-slate-600"}`}
-                />
-              ))}
-            </div>
-            <button
-              onClick={() => step(1)}
-              disabled={index >= deals.length - 1}
-              className="touch-button w-20 bg-amb-card text-amb-muted disabled:opacity-30"
-              aria-label="Next trip"
-            >
-              <ChevronRight className="h-8 w-8" />
-            </button>
-          </div>
-          <p className="mt-2 shrink-0 text-center text-lg text-amb-muted">
-            Tap the front card for the full breakdown
-          </p>
-        </>
-      )}
-
-      {expanded && <TravelDealDetailView deal={expanded} onClose={() => setExpanded(null)} />}
-    </Card>
-  );
-}
-
-function TravelDealDetailView({ deal, onClose }: { deal: TravelDeal; onClose: () => void }) {
-  const accent = dealAccent(deal.accent);
-  const [planning, setPlanning] = useState(false);
-  return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-6">
-      <div className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-[28px] bg-amb-sheet">
-        <div className={`relative flex shrink-0 items-start justify-between overflow-hidden bg-gradient-to-br p-7 text-white ${accent.card}`}>
-          {deal.imageUrl && (
-            <>
-              <img
-                src={deal.imageUrl}
-                alt=""
-                decoding="async"
-                className="absolute inset-0 h-full w-full object-cover"
-                onError={(event) => { event.currentTarget.style.display = "none"; }}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/50 to-black/25" />
-            </>
-          )}
-          <div className="relative">
-            <span className="text-5xl leading-none">{deal.emoji}</span>
-            <p className="mt-3 text-4xl font-black">{deal.destination}</p>
-            <p className="text-xl font-semibold text-white/80">{deal.country}</p>
-            <p className="mt-2 text-2xl font-bold">{deal.headline}</p>
-          </div>
-          <div className="relative flex shrink-0 items-center gap-3">
-            <button onClick={() => setPlanning(true)} className="touch-button bg-white px-6 text-slate-900">
-              <Plane className="h-7 w-7" />
-              Plan this trip
-            </button>
-            <button onClick={onClose} className="touch-button w-20 bg-white/25 text-white" aria-label="Close trip details">
-              <X className="h-8 w-8" />
-            </button>
-          </div>
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-7 text-amb-ink">
-          <p className="text-2xl leading-relaxed">{deal.detail.overview || deal.hook}</p>
-
-          <div className="flex flex-wrap gap-3 text-lg font-bold">
-            {deal.tripLength && <span className={`rounded-full px-5 py-2 ${accent.chip}`}>{deal.tripLength}</span>}
-            {deal.estCost && <span className={`rounded-full px-5 py-2 ${accent.chip}`}>{deal.estCost}</span>}
-            {deal.bestMonths && <span className={`rounded-full px-5 py-2 ${accent.chip}`}>Best {deal.bestMonths}</span>}
-          </div>
-
-          {deal.detail.highlights.length > 0 && (
-            <section>
-              <h3 className="text-2xl font-bold">Worth doing</h3>
-              <ul className="mt-3 space-y-2 text-xl leading-relaxed">
-                {deal.detail.highlights.map((item, i) => (
-                  <li key={i} className="flex gap-3"><span className="text-sky-600 dark:text-sky-400">•</span>{item}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {deal.detail.itinerary.length > 0 && (
-            <section>
-              <h3 className="text-2xl font-bold">Rough plan</h3>
-              <div className="mt-3 space-y-3">
-                {deal.detail.itinerary.map((entry, i) => (
-                  <div key={i} className="rounded-2xl bg-amb-well p-5">
-                    <p className="text-xl font-bold">{entry.day}</p>
-                    <p className="mt-1 text-xl leading-relaxed">{entry.plan}</p>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          <div className="grid gap-4 md:grid-cols-2">
-            {deal.detail.stay && (
-              <section className="rounded-2xl bg-amb-well p-5">
-                <h3 className="text-xl font-bold">Where to stay</h3>
-                <p className="mt-2 text-xl leading-relaxed">{deal.detail.stay}</p>
-              </section>
-            )}
-            {deal.detail.gettingThere && (
-              <section className="rounded-2xl bg-amb-well p-5">
-                <h3 className="text-xl font-bold">Getting there</h3>
-                <p className="mt-2 text-xl leading-relaxed">{deal.detail.gettingThere}</p>
-              </section>
-            )}
-          </div>
-
-          {deal.detail.familyTip && (
-            <section className="rounded-2xl bg-amber-100 p-5 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
-              <h3 className="text-xl font-bold">With the kids</h3>
-              <p className="mt-2 text-xl leading-relaxed">{deal.detail.familyTip}</p>
-            </section>
-          )}
-
-          {deal.detail.budgetBreakdown.length > 0 && (
-            <section>
-              <h3 className="text-2xl font-bold">Rough budget</h3>
-              <div className="mt-3 space-y-2">
-                {deal.detail.budgetBreakdown.map((row, i) => (
-                  <div key={i} className="flex items-center justify-between border-b border-mirror-line pb-2 text-xl">
-                    <span>{row.label}</span>
-                    <span className="font-bold">{row.amount}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
-      </div>
-      {planning && <TripPlanner deal={deal} onClose={() => setPlanning(false)} />}
     </div>
   );
 }

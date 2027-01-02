@@ -400,6 +400,8 @@ export interface AssistantStatus {
 }
 
 export interface TravelDealDetail {
+  /** How to get there in a few words, e.g. "Drive, 3 hours"; missing on ideas written before it was asked for. */
+  travel?: string;
   overview: string;
   highlights: string[];
   itinerary: Array<{ day: string; plan: string }>;

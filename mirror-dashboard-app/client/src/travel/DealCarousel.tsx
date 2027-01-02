@@ -16,7 +16,7 @@ import type { TravelDeal } from "@mirror-dashboard/shared";
 type Size = "full" | "home";
 
 const SIZES = {
-  full: { card: "h-[450px] w-[470px]", rail: "min-h-[470px]", step: 240, slide: 46, turn: -32, shrink: 0.18 },
+  full: { card: "h-[560px] w-[600px]", rail: "min-h-[580px]", step: 260, slide: 38, turn: -30, shrink: 0.2 },
   home: { card: "h-[136px] w-[420px]", rail: "min-h-[140px]", step: 200, slide: 52, turn: -26, shrink: 0.14 }
 } as const;
 
@@ -30,12 +30,19 @@ function placement(offset: number, look: (typeof SIZES)[Size]) {
   };
 }
 
+/** How far a card is from the middle. Looping, the last card sits just left of the first. */
+function offsetFrom(position: number, centre: number, count: number, loop: boolean) {
+  const offset = position - centre;
+  return loop ? offset - count * Math.floor(offset / count + 0.5) : offset;
+}
+
 export function DealCarousel({
   deals,
   index,
   onIndex,
   onOpen,
   size = "full",
+  loop: wantsLoop = false,
   accentOf,
   children
 }: {
@@ -44,12 +51,16 @@ export function DealCarousel({
   onIndex: (index: number) => void;
   onOpen: (deal: TravelDeal) => void;
   size?: Size;
+  /** Carry on past the last card to the first, so there is always one either side. */
+  loop?: boolean;
   /** The Travel tab's colour scheme for a deal, so both places look the same. */
   accentOf: (accent: string) => { card: string };
   /** What each card shows, which differs between a wall-sized card and the Home band. */
   children: (deal: TravelDeal, centred: boolean) => React.ReactNode;
 }) {
   const look = SIZES[size];
+  // With fewer cards than that, the same one would be needed on both sides.
+  const loop = wantsLoop && deals.length > 3;
   const cardsRef = useRef(new Map<number, HTMLButtonElement>());
   const dragRef = useRef<{ startX: number; startIndex: number; moved: boolean; frame: number } | null>(null);
   const suppressClickRef = useRef(false);
@@ -58,7 +69,7 @@ export function DealCarousel({
   // finger drags through are written here, outside React.
   function layout(centre: number, animate: boolean) {
     for (const [position, card] of cardsRef.current) {
-      const place = placement(position - centre, look);
+      const place = placement(offsetFrom(position, centre, deals.length, loop), look);
       card.style.transition = animate ? "transform 500ms cubic-bezier(0.2, 0.7, 0.2, 1)" : "none";
       card.style.transform = place.transform;
       card.style.zIndex = place.zIndex;
@@ -107,7 +118,8 @@ export function DealCarousel({
     cancelAnimationFrame(drag.frame);
     dragRef.current = null;
     const dx = event.clientX - drag.startX;
-    const landed = Math.min(deals.length - 1, Math.max(0, Math.round(drag.startIndex - dx / look.step)));
+    const nearest = Math.round(drag.startIndex - dx / look.step);
+    const landed = loop ? ((nearest % deals.length) + deals.length) % deals.length : Math.min(deals.length - 1, Math.max(0, nearest));
     layout(landed, true);
     // pointerup is followed by click; a drag must not also open the card.
     suppressClickRef.current = drag.moved;
@@ -134,7 +146,7 @@ export function DealCarousel({
       onPointerCancel={endDrag}
     >
       {deals.map((deal, position) => {
-        const offset = position - index;
+        const offset = offsetFrom(position, index, deals.length, loop);
         // Two either side: deep enough to read as a stack, few enough to paint.
         if (Math.abs(offset) > 2) return null;
         const centred = offset === 0;
@@ -170,7 +182,7 @@ export function DealCarousel({
                   onError={(event) => { event.currentTarget.style.display = "none"; }}
                 />
                 {/* Scrim: the photo is arbitrary, so text needs a guaranteed contrast floor. */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-black/25" />
+                <div className={`absolute inset-0 bg-gradient-to-t ${size === "home" ? "from-black/90 via-black/55 to-black/25" : "from-black/90 via-black/30 to-transparent"}`} />
               </>
             )}
             {children(deal, centred)}

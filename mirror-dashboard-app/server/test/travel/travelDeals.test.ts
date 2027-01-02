@@ -20,7 +20,7 @@ function idea(destination: string, extra: Record<string, unknown> = {}) {
   return {
     destination, country: "USA", headline: "Go here", hook: "Worth it.", emoji: "x", bestMonths: "May", tripLength: "Long weekend",
     estCost: "$900", photoQuery: destination, overview: "Nice.", highlights: ["Walk"], itinerary: [{ day: "1", plan: "Arrive" }],
-    stay: "Inn", gettingThere: "Drive", familyTip: "Snacks", budgetBreakdown: [{ label: "Food", amount: "$200" }], ...extra
+    stay: "Inn", gettingThere: "Drive", travel: "Drive, 3 hours", familyTip: "Snacks", budgetBreakdown: [{ label: "Food", amount: "$200" }], ...extra
   };
 }
 
@@ -37,9 +37,21 @@ test("a batch from the PC is saved, and the next request names it and avoids rep
   const saved = await t.saveTravelDeals(deals, "2027-01-04", async (query) => `https://photo/${query}`);
   assert.deepEqual(saved.deals.map((deal) => [deal.destination, deal.imageUrl]), [["Savannah", "https://photo/Savannah"], ["Boone", "https://photo/Boone"]]);
   assert.equal(saved.deals[0].detail.itinerary[0].plan, "Arrive");
+  assert.equal(saved.deals[0].detail.travel, "Drive, 3 hours");
   const request = await t.travelDealRequest("2027-01-06");
   assert.equal(request.latest, "2027-01-04");
   assert.match(request.prompt, /Do not repeat these recent suggestions: .*Savannah/);
+});
+
+test("a photo is the best match that isn't a drawing", async (context) => {
+  const pages = {
+    9: { index: 1, thumbnail: { source: "https://x/Center_logo.svg/960px-Center_logo.svg.png" } },
+    4: { index: 3, thumbnail: { source: "https://x/later.jpg" } },
+    7: { index: 2, thumbnail: { source: "https://x/launch.jpg" } },
+    2: { index: 0 }
+  };
+  context.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ query: { pages } })));
+  assert.equal(await t.findDestinationPhoto("Space center"), "https://x/launch.jpg");
 });
 
 test("an incomplete batch is refused whole", () => {

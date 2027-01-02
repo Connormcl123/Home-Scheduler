@@ -111,7 +111,7 @@ const DEAL_SCHEMA = {
             description: "The Wikipedia article title most likely to have a scenic photo of this place, e.g. Acadia National Park. Prefer a landmark or park over a town's administrative page."
           },
           overview: { type: "string", description: "Two or three sentences on the shape of the trip." },
-          highlights: { type: "array", items: { type: "string" }, description: "Four to six specific things to do." },
+          highlights: { type: "array", items: { type: "string" }, description: "Four to six specific things to do, eight words or fewer each, best first." },
           itinerary: {
             type: "array",
             items: {
@@ -122,7 +122,8 @@ const DEAL_SCHEMA = {
             }
           },
           stay: { type: "string", description: "Where to stay and roughly what it costs." },
-          gettingThere: { type: "string", description: "How to get there from the US East Coast." },
+          gettingThere: { type: "string", description: "How to get there from the family's home airport or by car from near it, with the time it takes." },
+          travel: { type: "string", description: "gettingThere in five words or fewer, starting with Drive or Fly, e.g. Drive, 3 hours or Fly, 2 hours nonstop." },
           familyTip: { type: "string", description: "One practical tip for travelling with kids." },
           budgetBreakdown: {
             type: "array",
@@ -136,7 +137,7 @@ const DEAL_SCHEMA = {
         },
         required: [
           "destination", "country", "headline", "hook", "emoji", "bestMonths", "tripLength",
-          "estCost", "photoQuery", "overview", "highlights", "itinerary", "stay", "gettingThere",
+          "estCost", "photoQuery", "overview", "highlights", "itinerary", "stay", "gettingThere", "travel",
           "familyTip", "budgetBreakdown"
         ],
         additionalProperties: false
@@ -174,7 +175,7 @@ export async function findDestinationPhoto(query: string): Promise<string | null
   url.searchParams.set("pithumbsize", "900");
   url.searchParams.set("generator", "search");
   url.searchParams.set("gsrsearch", query);
-  url.searchParams.set("gsrlimit", "1");
+  url.searchParams.set("gsrlimit", "5");
   url.searchParams.set("origin", "*");
 
   try {
@@ -184,10 +185,13 @@ export async function findDestinationPhoto(query: string): Promise<string | null
     });
     if (!response.ok) return null;
     const payload = (await response.json()) as {
-      query?: { pages?: Record<string, { thumbnail?: { source?: string } }> };
+      query?: { pages?: Record<string, { index?: number; thumbnail?: { source?: string } }> };
     };
-    const pages = Object.values(payload.query?.pages || {});
-    return pages[0]?.thumbnail?.source || null;
+    // Best match first. Drawings (logos, flags, maps) are skipped: a card needs a photo.
+    const found = Object.values(payload.query?.pages || {})
+      .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+      .flatMap((page) => page.thumbnail?.source ? [page.thumbnail.source] : []);
+    return found.find((source) => !/\.(svg|gif)\b/i.test(source)) ?? null;
   } catch {
     // A missing photo just means the card keeps its gradient.
     return null;
@@ -221,8 +225,8 @@ export async function travelDealRequest(forDate = todayIso()) {
   );
 
   const prompt = [
-    `Put together ${DEALS_PER_DAY} trip ideas for a family of four on the US East Coast, for ${forDate}.`,
-    "Mix the range: one or two that work as a long weekend drive, a couple of bigger flights,",
+    `Put together ${DEALS_PER_DAY} trip ideas for a family of four who live near ${config.trips.homeAirport} airport, for ${forDate}.`,
+    "Travel times and costs start from there. Mix the range: one or two that work as a long weekend drive, a couple of bigger flights,",
     "and at least one that is genuinely unexpected. Favour places that are good value at this time of year.",
     "Give real, specific places and realistic prices rather than generic filler.",
     "",
@@ -262,7 +266,7 @@ export async function generateTravelDeals(): Promise<TravelDealsResponse> {
 
 const TEXT_FIELDS = [
   "destination", "country", "headline", "hook", "emoji", "bestMonths", "tripLength", "estCost",
-  "photoQuery", "overview", "stay", "gettingThere", "familyTip"
+  "photoQuery", "overview", "stay", "gettingThere", "travel", "familyTip"
 ] as const;
 const MAX_TEXT = 1500;
 
@@ -304,6 +308,7 @@ export async function saveTravelDeals(deals: GeneratedDeal[], forDate = todayIso
   await db.run("DELETE FROM travel_deals WHERE generated_for = ?", forDate);
   for (const [index, deal] of deals.entries()) {
     const detail: TravelDealDetail = {
+      travel: deal.travel,
       overview: deal.overview,
       highlights: deal.highlights || [],
       itinerary: deal.itinerary || [],
