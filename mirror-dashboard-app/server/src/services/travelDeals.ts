@@ -165,7 +165,7 @@ type GeneratedDeal = {
  * Asks for a bounded thumbnail rather than the original, which can be many
  * megabytes and would stall the Pi.
  */
-async function findDestinationPhoto(query: string): Promise<string | null> {
+export async function findDestinationPhoto(query: string): Promise<string | null> {
   const url = new URL("https://en.wikipedia.org/w/api.php");
   url.searchParams.set("action", "query");
   url.searchParams.set("format", "json");

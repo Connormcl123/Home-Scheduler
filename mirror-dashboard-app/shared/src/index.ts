@@ -495,6 +495,81 @@ export interface TripPlan {
   createdAt: string;
 }
 
+export interface TripFocusLeg {
+  departs: string;
+  arrives: string;
+  duration: string;
+  /** "Nonstop", or "1 stop in Houston" */
+  stops: string;
+}
+
+/** A fare Expedia showed at the last check. */
+export interface TripFocusFlight {
+  id: string;
+  airline: string;
+  /** Airport codes, and the cities they serve. */
+  from: string;
+  to: string;
+  fromCity: string;
+  toCity: string;
+  out: TripFocusLeg;
+  back: TripFocusLeg;
+  pricePerPerson: number;
+  link: string;
+}
+
+/** A room Expedia showed at the last check. */
+export interface TripFocusStay {
+  id: string;
+  name: string;
+  place: string;
+  nightlyPrice: number;
+  /** With taxes and fees. */
+  totalPrice: number;
+  guestRating: number | null;
+  reviews: number | null;
+  link: string;
+}
+
+export interface TripFocusFact {
+  title: string;
+  detail: string;
+  sourceUrl: string;
+}
+
+export interface TripFocusIdea {
+  name: string;
+  place: string;
+  detail: string;
+  sourceUrl: string | null;
+  imageUrl: string | null;
+  foundAt: string;
+  link: string;
+}
+
+/** The one place the family has in mind, and what the PC's latest look into it found. */
+export interface TripFocus {
+  destination: string;
+  startDate: string;
+  endDate: string;
+  nights: number;
+  travelers: TripTravelers;
+  datesPassed: boolean;
+  /** A check is due and the PC has not finished it yet. */
+  waiting: boolean;
+  /** Null until these exact dates have been checked. */
+  checkedAt: string | null;
+  error: string | null;
+  summary: string;
+  flights: TripFocusFlight[];
+  stays: TripFocusStay[];
+  mustKnow: TripFocusFact[];
+  ideas: TripFocusIdea[];
+  /** The last different lowest fare for the same trip. */
+  previousFare: { at: string; price: number } | null;
+  links: { flights: string; hotels: string; rentals: string };
+}
+
 /** A clip the TikTok clipper posted, copied to the wall by the clipper. */
 export interface PostedClip {
   id: string;

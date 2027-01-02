@@ -124,6 +124,26 @@ export async function initializeSchema(database: Database) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS trip_focus (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      destination TEXT NOT NULL,
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      adults INTEGER NOT NULL,
+      children INTEGER NOT NULL,
+      requested_at TEXT,
+      attempted_at TEXT,
+      last_error TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS trip_focus_checks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      focus_key TEXT NOT NULL,
+      destination TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS trip_plans (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       deal_id INTEGER NOT NULL,

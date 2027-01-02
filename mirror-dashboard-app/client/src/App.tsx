@@ -14,6 +14,8 @@ import { HomeBoard } from "./home/HomeBoard";
 import { EventEditor } from "./calendar/EventEditor";
 import { isWholeDay } from "./calendar/eventTime";
 import { BudgetsPanel } from "./finance/BudgetsPanel";
+import { useFeed } from "./home/useFeed";
+import { TripFocusPanel } from "./travel/TripFocusPanel";
 import { TripPlanner } from "./travel/TripPlanner";
 import { CarouselControls, DealCarousel } from "./travel/DealCarousel";
 import { dealAccent } from "./travel/dealAccent";
@@ -81,7 +83,7 @@ import {
   fetchHomePulse,
   fetchMorningStory,
   fetchPackages,
-  fetchTravelDeals,
+  fetchTravelDeals, fetchTripFocus,
   refreshTravelDeals,
   sendAssistantMessage,
 } from "./api";
@@ -3670,7 +3672,8 @@ function RecipeDialog({ recipe, onClose, onDeleted }: { recipe: Recipe; onClose:
 }
 
 function TravelPanel({ focusDealId, refreshKey = 0, showSaved = 0, onShowSavedHandled }: { focusDealId?: number | null; refreshKey?: number; showSaved?: number; onShowSavedHandled?: () => void }) {
-  const [tab, setTab] = useState<"ideas" | "planner">("ideas");
+  const [tab, setTab] = useState<"ideas" | "focus" | "planner">("ideas");
+  const focus = useFeed(fetchTripFocus, 60_000);
   // Saved trip ideas live on the planner tab; the share banner opens it there.
   useEffect(() => {
     if (showSaved) {
@@ -3681,7 +3684,7 @@ function TravelPanel({ focusDealId, refreshKey = 0, showSaved = 0, onShowSavedHa
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex shrink-0 gap-3">
-        {(["ideas", "planner"] as const).map((entry) => (
+        {(["ideas", "focus", "planner"] as const).map((entry) => (
           <button
             key={entry}
             onClick={() => setTab(entry)}
@@ -3691,11 +3694,15 @@ function TravelPanel({ focusDealId, refreshKey = 0, showSaved = 0, onShowSavedHa
                 : "bg-amb-card text-amb-muted"
             }`}
           >
-            {entry}
+            {entry === "focus" ? focus.data?.destination ?? "A place in mind" : entry}
           </button>
         ))}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col">{tab === "ideas" ? <TravelDealsPanel focusDealId={focusDealId} /> : <TravelHubPanel refreshKey={refreshKey} />}</div>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {tab === "ideas" && <TravelDealsPanel focusDealId={focusDealId} />}
+        {tab === "focus" && <TripFocusPanel trip={focus.data} failed={focus.failed} onChange={focus.setData} />}
+        {tab === "planner" && <TravelHubPanel refreshKey={refreshKey} />}
+      </div>
     </div>
   );
 }

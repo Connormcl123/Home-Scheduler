@@ -36,6 +36,7 @@ import { chatInConversation, deleteConversation, getConversation, listConversati
 import { cleanDeals, generateTravelDeals, listTravelDeals, saveTravelDeals, startTravelDealScheduler, travelDealRequest } from "./services/travelDeals.js";
 import { generateMorningStory, getHomePulse, getMorningStory } from "./services/homeBrief.js";
 import { createRecipe, deleteRecipe, generateRecipe, getMealPlan, listRecipes, pushPlanToGrocery, setMeal, suggestWeek } from "./services/recipes.js";
+import { cleanFocus, cleanResearch, focusRequest, getFocus, requestFocusCheck, saveFocusCheck, setFocus } from "./services/trips/focus.js";
 import { createShareDeps } from "./services/share/deps.js";
 import { SHARE_IMAGE_DIR } from "./services/share/images.js";
 import { handleShare, moveSharedItem, retryShare } from "./services/share/pipeline.js";
@@ -664,6 +665,54 @@ app.delete("/api/travel/trips/:id", async (req, res, next) => {
     const removed = await deleteTripPlan(Number(req.params.id));
     if (!removed) return res.status(404).json({ error: "That trip is no longer saved." });
     res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+// The one place the family has in mind (Travel tab). The PC looks into it with
+// scripts/research-trip-focus.py and sends back what it found.
+app.get("/api/travel/focus", async (_req, res, next) => {
+  try {
+    res.json(await getFocus());
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/travel/focus", async (req, res, next) => {
+  try {
+    const input = cleanFocus(req.body);
+    if (typeof input === "string") return res.status(400).json({ error: input });
+    res.json(await setFocus(input));
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/travel/focus/check", async (_req, res, next) => {
+  try {
+    res.json(await requestFocusCheck());
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/travel/focus/request", async (req, res, next) => {
+  try {
+    if (!pcRequestAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing PC token." });
+    res.json(await focusRequest());
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/travel/focus/results", async (req, res, next) => {
+  try {
+    if (!pcRequestAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing PC token." });
+    const research = cleanResearch(req.body?.research);
+    const result = research ? { research } : { error: typeof req.body?.error === "string" ? req.body.error : "The search came back empty." };
+    res.json({ saved: await saveFocusCheck(req.body?.key, result), ok: Boolean(research) });
   } catch (error) {
     next(error);
   }
