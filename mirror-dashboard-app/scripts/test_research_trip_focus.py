@@ -32,7 +32,7 @@ def transcript(form, searches):
 
 
 HOTEL = {"hotel_id": "42", "hotel_name": "Inn", "avg_nightly_price": 161, "total_price": 1321, "guest_rating": "8.4", "guest_review_count": 25}
-FORM = {"summary": "s", "mustKnow": [{"title": "Real", "sourceUrl": "https://a.gov/x"}, {"title": "Invented", "sourceUrl": "https://b.gov/y"}],
+FORM = {"mustKnow": [{"title": "Real", "sourceUrl": "https://a.gov/x"}, {"title": "Invented", "sourceUrl": "https://b.gov/y"}],
         "ideas": [{"name": "Beach", "sourceUrl": "https://made.up/z"}]}
 LINES = transcript(FORM, [
     (focus.FLIGHTS, {}, json.dumps({"options": [option(724.59, "16h 2m"), option(724.59, "6h 30m"), option(900, "5h"), {"broken": 1}]})),

@@ -533,6 +533,8 @@ export interface TripFocusStay {
 
 export interface TripFocusFact {
   title: string;
+  /** The specifics in a few words; empty on facts saved before it was asked for. */
+  glance: string;
   detail: string;
   sourceUrl: string;
 }
@@ -560,7 +562,6 @@ export interface TripFocus {
   /** Null until these exact dates have been checked. */
   checkedAt: string | null;
   error: string | null;
-  summary: string;
   flights: TripFocusFlight[];
   stays: TripFocusStay[];
   mustKnow: TripFocusFact[];

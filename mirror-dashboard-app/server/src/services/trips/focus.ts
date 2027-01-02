@@ -33,7 +33,6 @@ type FocusRow = {
 type FocusInput = { destination: string; startDate: string; endDate: string; travelers: TripTravelers };
 
 type Research = {
-  summary: string;
   flights: Array<Omit<TripFocusFlight, "link">>;
   stays: Array<Omit<TripFocusStay, "link">>;
   mustKnow: TripFocusFact[];
@@ -128,7 +127,6 @@ export async function getFocus(now = new Date()): Promise<TripFocus | null> {
     waiting: isDue(row, now),
     checkedAt: latest?.at ?? null,
     error: row.last_error,
-    summary: latest?.research.summary ?? "",
     flights: (latest?.research.flights ?? []).map((flight) => ({ ...flight, link: flightSearchUrl({ origin: flight.from, destination: flight.to, ...dates }) })),
     stays: (latest?.research.stays ?? []).map((stay) => ({
       ...stay,
@@ -150,15 +148,14 @@ const text = (description: string) => ({ type: "string", description });
 const entry = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
 const SCHEMA = entry({
-  summary: text("One or two plain sentences: what this trip looks like right now, and the main thing to sort out first."),
   mustKnow: {
     type: "array",
-    items: entry({ title: text("Six words or fewer."), detail: text("One or two short sentences with the specifics."), sourceUrl: text("The exact address of the page this came from.") })
+    items: entry({ title: text("The takeaway itself in two to five words, e.g. Visa needed first, or Bring small US cash."), glance: text("The most important specifics in nine words or fewer, no more certain than the detail."), detail: text("One or two short sentences with the specifics."), sourceUrl: text("The exact address of the page this came from.") })
   },
   ideas: {
     type: "array",
     items: entry({
-      name: text("The place or experience."),
+      name: text("The place or experience, in five words or fewer."),
       place: text("The town or region it is in."),
       detail: text("One or two short sentences on why it is worth it and how to get there."),
       photoQuery: text("The Wikipedia article title most likely to have a scenic photo of it."),
@@ -247,7 +244,7 @@ export function cleanResearch(raw: any): Research | null {
       : []
   );
   const mustKnow = list(raw?.mustKnow, 6).flatMap((fact) =>
-    isText(fact.title) && isText(fact.detail) && isWebPage(fact.sourceUrl) ? [{ title: fact.title, detail: fact.detail, sourceUrl: fact.sourceUrl }] : []
+    isText(fact.title) && isText(fact.detail) && isWebPage(fact.sourceUrl) ? [{ title: fact.title, glance: textOr(fact.glance, ""), detail: fact.detail, sourceUrl: fact.sourceUrl }] : []
   );
   const ideas = list(raw?.ideas, 6).flatMap((idea) =>
     isText(idea.name) && isText(idea.place) && isText(idea.detail)
@@ -255,7 +252,7 @@ export function cleanResearch(raw: any): Research | null {
       : []
   );
   if (!flights.length && !stays.length && !mustKnow.length) return null;
-  return { summary: isText(raw.summary) ? raw.summary : "", flights, stays, mustKnow, ideas };
+  return { flights, stays, mustKnow, ideas };
 }
 
 /** Records what the PC found, or why it could not look. False when the trip was changed meanwhile. */

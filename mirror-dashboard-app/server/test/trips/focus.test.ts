@@ -21,7 +21,7 @@ const flight = (pricePerPerson: number) => ({ airline: "Air", from: "AAA", to: "
 const stay = { id: "123", name: "Inn", place: "Lisbon", nightlyPrice: 100, totalPrice: 800, guestRating: 9, reviews: 10 };
 const fact = { title: "Entry", detail: "No visa.", sourceUrl: "https://travel.state.gov/x" };
 const idea = (name: string) => ({ name, place: "North", detail: "Nice.", photoQuery: name, sourceUrl: "https://example.org/a" });
-const found = (price: number, ideas: string[]) => f.cleanResearch({ summary: "Good.", flights: [flight(price)], stays: [stay], mustKnow: [fact], ideas: ideas.map(idea) })!;
+const found = (price: number, ideas: string[]) => f.cleanResearch({ flights: [flight(price)], stays: [stay], mustKnow: [fact], ideas: ideas.map(idea) })!;
 const noPhoto = async () => null;
 
 test("a trip needs a place and sensible dates", () => {

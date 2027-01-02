@@ -154,7 +154,7 @@ def research_from(lines: list[str], prompt: str = "") -> dict:
     seen += "\n".join(str(given.get("url", "")) for name, given, _ in found if name == "WebFetch")
     facts = [fact for fact in form.get("mustKnow", []) if fact.get("sourceUrl") and fact["sourceUrl"] in seen]
     ideas = [idea if idea.get("sourceUrl") and idea["sourceUrl"] in seen else {**idea, "sourceUrl": None} for idea in form.get("ideas", [])]
-    return {"summary": form.get("summary", ""), "mustKnow": facts, "ideas": ideas,
+    return {"mustKnow": facts, "ideas": ideas,
             "flights": flights_from(found), "stays": stays_from(found)}
 
 
