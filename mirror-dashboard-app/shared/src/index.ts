@@ -542,6 +542,8 @@ export interface TravelDealsResponse {
   deals: TravelDeal[];
   status: "ready" | "empty" | "disabled";
   reason?: string;
+  /** False when the PC writes the ideas on its own schedule, so there is nothing to refresh from here. */
+  canRefresh: boolean;
 }
 
 export interface RecipeIngredient {

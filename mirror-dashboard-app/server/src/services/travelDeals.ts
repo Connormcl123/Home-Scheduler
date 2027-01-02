@@ -62,6 +62,8 @@ function rowToDeal(row: DealRow): TravelDeal {
 
 export async function listTravelDeals(): Promise<TravelDealsResponse> {
   const db = await getDb();
+  const byPc = config.travelDeals.writer === "pc";
+  const canRefresh = !byPc && Boolean(config.anthropic.apiKey);
   const latest = await db.get<{ generated_for: string }>(
     "SELECT generated_for FROM travel_deals ORDER BY generated_for DESC LIMIT 1"
   );
@@ -70,10 +72,13 @@ export async function listTravelDeals(): Promise<TravelDealsResponse> {
     return {
       generatedFor: null,
       deals: [],
-      status: config.anthropic.apiKey ? "empty" : "disabled",
-      reason: config.anthropic.apiKey
-        ? "No trip ideas yet. The next batch lands at 5am, or refresh now."
-        : "Set ANTHROPIC_API_KEY in .env to generate daily trip ideas."
+      status: byPc || canRefresh ? "empty" : "disabled",
+      reason: byPc
+        ? "No trip ideas yet. The PC sends new ones on Monday, Wednesday and Friday mornings."
+        : canRefresh
+          ? "No trip ideas yet. The next batch lands at 5am, or refresh now."
+          : "Set ANTHROPIC_API_KEY in .env to generate daily trip ideas.",
+      canRefresh
     };
   }
 
@@ -82,7 +87,7 @@ export async function listTravelDeals(): Promise<TravelDealsResponse> {
     latest.generated_for
   );
 
-  return { generatedFor: latest.generated_for, deals: rows.map(rowToDeal), status: "ready" };
+  return { generatedFor: latest.generated_for, deals: rows.map(rowToDeal), status: "ready", canRefresh };
 }
 
 const DEAL_SCHEMA = {
@@ -195,15 +200,8 @@ function getClient() {
   return client;
 }
 
-/**
- * Generates a fresh set of trip ideas and replaces the day's batch. Runs from the
- * 5am scheduler, and on demand from the Travel tab.
- */
-export async function generateTravelDeals(forDate = todayIso()): Promise<TravelDealsResponse> {
-  if (!config.anthropic.apiKey) {
-    return { generatedFor: null, deals: [], status: "disabled", reason: "Set ANTHROPIC_API_KEY in .env to generate daily trip ideas." };
-  }
-
+/** What Claude is asked for, whether this server asks it or the PC does, and the newest batch so far. */
+export async function travelDealRequest(forDate = todayIso()) {
   const db = await getDb();
   const [inspirations, recent] = await Promise.all([
     listTravelInspirations().catch(() => []),
@@ -218,6 +216,10 @@ export async function generateTravelDeals(forDate = todayIso()): Promise<TravelD
     .join("\n");
   const avoid = recent.map((row) => row.destination).join(", ");
 
+  const latest = await db.get<{ generated_for: string }>(
+    "SELECT generated_for FROM travel_deals ORDER BY generated_for DESC LIMIT 1"
+  );
+
   const prompt = [
     `Put together ${DEALS_PER_DAY} trip ideas for a family of four on the US East Coast, for ${forDate}.`,
     "Mix the range: one or two that work as a long weekend drive, a couple of bigger flights,",
@@ -228,6 +230,18 @@ export async function generateTravelDeals(forDate = todayIso()): Promise<TravelD
     "",
     avoid ? `Do not repeat these recent suggestions: ${avoid}.` : ""
   ].join("\n");
+
+  return { forDate, latest: latest?.generated_for ?? null, prompt, schema: DEAL_SCHEMA };
+}
+
+/**
+ * Generates a fresh set of trip ideas and replaces the day's batch. Runs from the
+ * 5am scheduler, and on demand from the Travel tab.
+ */
+export async function generateTravelDeals(): Promise<TravelDealsResponse> {
+  if (config.travelDeals.writer === "pc" || !config.anthropic.apiKey) return listTravelDeals();
+
+  const { forDate, prompt } = await travelDealRequest();
 
   const response = await getClient().messages.create({
     model: config.anthropic.model,
@@ -241,17 +255,54 @@ export async function generateTravelDeals(forDate = todayIso()): Promise<TravelD
   const text = response.content.find((block): block is Anthropic.TextBlock => block.type === "text")?.text;
   if (!text) throw new Error("The trip generator returned nothing.");
 
-  const parsed = JSON.parse(text) as { deals: GeneratedDeal[] };
-  if (!parsed.deals?.length) throw new Error("The trip generator returned no ideas.");
+  const deals = cleanDeals((JSON.parse(text) as { deals?: unknown }).deals);
+  if (!deals) throw new Error("The trip generator returned no usable ideas.");
+  return saveTravelDeals(deals, forDate);
+}
+
+const TEXT_FIELDS = [
+  "destination", "country", "headline", "hook", "emoji", "bestMonths", "tripLength", "estCost",
+  "photoQuery", "overview", "stay", "gettingThere", "familyTip"
+] as const;
+const MAX_TEXT = 1500;
+
+function isShortText(value: unknown): value is string {
+  return typeof value === "string" && value.length <= MAX_TEXT;
+}
+
+function isListOf(value: unknown, test: (item: unknown) => boolean) {
+  return Array.isArray(value) && value.length <= 20 && value.every(test);
+}
+
+function hasText(...keys: string[]) {
+  return (item: unknown) => Boolean(item) && typeof item === "object" && keys.every((key) => isShortText((item as Record<string, unknown>)[key]));
+}
+
+/** The ideas if every one is filled in as asked; null otherwise, so a bad batch never replaces a good one. */
+export function cleanDeals(raw: unknown): GeneratedDeal[] | null {
+  if (!Array.isArray(raw) || !raw.length || raw.length > DEALS_PER_DAY * 2) return null;
+  const complete = raw.every((deal) =>
+    hasText(...TEXT_FIELDS)(deal) &&
+    deal.destination.trim() && deal.headline.trim() &&
+    isListOf(deal.highlights, isShortText) &&
+    isListOf(deal.itinerary, hasText("day", "plan")) &&
+    isListOf(deal.budgetBreakdown, hasText("label", "amount"))
+  );
+  return complete ? (raw as GeneratedDeal[]).slice(0, DEALS_PER_DAY) : null;
+}
+
+/** Saves a batch as the day's ideas, in place of any earlier one for that day. */
+export async function saveTravelDeals(deals: GeneratedDeal[], forDate = todayIso(), findPhoto = findDestinationPhoto): Promise<TravelDealsResponse> {
+  const db = await getDb();
 
   // Look these up together rather than serially; six sequential round trips
   // would noticeably delay the morning refresh.
   const photos = await Promise.all(
-    parsed.deals.map((deal) => findDestinationPhoto(deal.photoQuery || deal.destination))
+    deals.map((deal) => findPhoto(deal.photoQuery || deal.destination))
   );
 
   await db.run("DELETE FROM travel_deals WHERE generated_for = ?", forDate);
-  for (const [index, deal] of parsed.deals.entries()) {
+  for (const [index, deal] of deals.entries()) {
     const detail: TravelDealDetail = {
       overview: deal.overview,
       highlights: deal.highlights || [],
@@ -310,11 +361,13 @@ export function startTravelDealScheduler() {
   function schedule() {
     const delay = msUntilNextRun(safeHour, safeMinute);
     timer = setTimeout(async () => {
-      try {
-        await generateTravelDeals();
-        console.log(`Travel ideas refreshed for ${todayIso()}`);
-      } catch (error) {
-        console.error("Travel idea refresh failed:", error instanceof Error ? error.message : error);
+      if (config.travelDeals.writer === "pi") {
+        try {
+          await generateTravelDeals();
+          console.log(`Travel ideas refreshed for ${todayIso()}`);
+        } catch (error) {
+          console.error("Travel idea refresh failed:", error instanceof Error ? error.message : error);
+        }
       }
       try {
         // Written after the trip ideas so the story can use the day's photo.
@@ -328,7 +381,7 @@ export function startTravelDealScheduler() {
     }, delay);
     timer.unref?.();
     const hours = Math.round((delay / 3600000) * 10) / 10;
-    console.log(`Next travel idea refresh in ${hours}h (${safeHour}:${String(safeMinute).padStart(2, "0")} local)`);
+    console.log(`Next morning refresh in ${hours}h (${safeHour}:${String(safeMinute).padStart(2, "0")} local)`);
   }
 
   if (timer) clearTimeout(timer);

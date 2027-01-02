@@ -33,7 +33,7 @@ import { CLIP_DIR, isClipId, listClips, looksLike, pcRequestAllowed, publishClip
 import { addGroceriesFromVoice, createCalendarEventFromVoice, createTaskFromVoice, openTasksForVoice, VoiceCommandError } from "./services/voiceCommands.js";
 import { AssistantError, getAssistantStatus } from "./services/assistant.js";
 import { chatInConversation, deleteConversation, getConversation, listConversations } from "./services/assistantHistory.js";
-import { generateTravelDeals, listTravelDeals, startTravelDealScheduler } from "./services/travelDeals.js";
+import { cleanDeals, generateTravelDeals, listTravelDeals, saveTravelDeals, startTravelDealScheduler, travelDealRequest } from "./services/travelDeals.js";
 import { generateMorningStory, getHomePulse, getMorningStory } from "./services/homeBrief.js";
 import { createRecipe, deleteRecipe, generateRecipe, getMealPlan, listRecipes, pushPlanToGrocery, setMeal, suggestWeek } from "./services/recipes.js";
 import { createShareDeps } from "./services/share/deps.js";
@@ -785,6 +785,28 @@ app.get("/api/travel/deals", async (_req, res, next) => {
 app.post("/api/travel/deals/refresh", async (_req, res, next) => {
   try {
     res.json(await generateTravelDeals());
+  } catch (error) {
+    next(error);
+  }
+});
+
+// The PC writes the trip ideas with Claude on the family's subscription
+// (scripts/write-trip-ideas.py, TRAVEL_DEALS_WRITER=pc) and sends the batch back.
+app.get("/api/travel/deals/request", async (req, res, next) => {
+  try {
+    if (!pcRequestAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing PC token." });
+    res.json(await travelDealRequest());
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/travel/deals", async (req, res, next) => {
+  try {
+    if (!pcRequestAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing PC token." });
+    const deals = cleanDeals(req.body?.deals);
+    if (!deals) return res.status(400).json({ error: "deals must be a list of complete trip ideas." });
+    res.json(await saveTravelDeals(deals));
   } catch (error) {
     next(error);
   }

@@ -78,7 +78,10 @@ export const config = {
     effort: process.env.ANTHROPIC_EFFORT || "low"
   },
   travelDeals: {
-    dailyAt: process.env.TRAVEL_DEALS_DAILY_AT || "05:00"
+    dailyAt: process.env.TRAVEL_DEALS_DAILY_AT || "05:00",
+    // "pc": the PC writes the ideas with Claude on the family's subscription
+    // (scripts/write-trip-ideas.py) instead of the paid API key.
+    writer: process.env.TRAVEL_DEALS_WRITER === "pc" ? ("pc" as const) : ("pi" as const)
   },
   voice: {
     webhookToken: process.env.ALEXA_WEBHOOK_TOKEN || ""

@@ -3743,19 +3743,21 @@ function TravelDealsPanel({ focusDealId }: { focusDealId?: number | null }) {
   return (
     <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="flex shrink-0 items-center justify-between">
-        <SectionTitle icon={Luggage} title="Trip ideas today" />
+        <SectionTitle icon={Luggage} title="Trip ideas" />
         <div className="flex items-center gap-3">
           {state?.generatedFor && (
             <span className="text-lg font-semibold text-amb-muted">{state.generatedFor}</span>
           )}
-          <button
-            onClick={refresh}
-            disabled={busy}
-            className="touch-button w-20 bg-amb-card text-amb-muted disabled:opacity-40"
-            aria-label="Refresh trip ideas"
-          >
-            <RefreshCw className={`h-7 w-7 ${busy ? "animate-spin" : ""}`} />
-          </button>
+          {state?.canRefresh && (
+            <button
+              onClick={refresh}
+              disabled={busy}
+              className="touch-button w-20 bg-amb-card text-amb-muted disabled:opacity-40"
+              aria-label="Refresh trip ideas"
+            >
+              <RefreshCw className={`h-7 w-7 ${busy ? "animate-spin" : ""}`} />
+            </button>
+          )}
         </div>
       </div>
 
