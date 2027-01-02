@@ -95,7 +95,7 @@ export function TripFocusPanel({ trip, failed, onChange }: { trip: TripFocus | n
                   lines={[`${stay.place}${stay.guestRating ? `, rated ${stay.guestRating} of 10${stay.reviews ? ` by ${stay.reviews} guests` : ""}` : ""}. ${dollars(stay.totalPrice)} for ${trip.nights} nights with taxes`]}
                   onOpen={() => setOpened({
                     title: stay.name,
-                    detail: `${dollars(stay.totalPrice)} for ${trip.nights} nights with taxes, when Expedia was last checked.`,
+                    detail: `${dollars(stay.totalPrice)} for ${trip.nights} nights with taxes, when Expedia was last checked. Expedia may not keep your dates, so set ${focusDates(trip)} on its page.`,
                     link: stay.link,
                     scan: "Scan to see it on Expedia"
                   })}
