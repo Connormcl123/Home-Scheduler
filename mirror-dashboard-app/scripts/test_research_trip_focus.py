@@ -47,7 +47,7 @@ class FocusTest(unittest.TestCase):
         found = focus.research_from(LINES)
         self.assertEqual([(f["pricePerPerson"], f["back"]["duration"]) for f in found["flights"]], [(724.59, "6h 30m")])
         self.assertEqual(found["flights"][0]["out"], {"departs": "4:40 AM", "arrives": "12:07 PM", "duration": "6h 27m", "stops": "1 stop in Panama City"})
-        self.assertEqual((found["flights"][0]["fromCity"], found["flights"][0]["toCity"]), ("Miami", "LIS"))
+        self.assertEqual((found["flights"][0]["fromCity"], found["flights"][0]["toCity"]), ("Miami", "Lisbon"))
         self.assertEqual(found["stays"], [{"id": "42", "name": "Inn", "place": "Lisbon", "nightlyPrice": 161, "totalPrice": 1321, "guestRating": 8.4, "reviews": 25}])
 
     def test_an_address_claude_never_saw_is_not_passed_on(self):

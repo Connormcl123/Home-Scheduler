@@ -63,9 +63,17 @@ def spaced(text: str) -> str:
     return text.replace("\u202f", " ").replace("\u00a0", " ")
 
 
+# Expedia gives a connecting airport's code where its city's name should be.
+HUBS = {
+    "ATL": "Atlanta", "BOG": "Bogota", "BOS": "Boston", "CDG": "Paris", "CLT": "Charlotte", "DEN": "Denver", "DFW": "Dallas",
+    "DTW": "Detroit", "EWR": "Newark", "FLL": "Fort Lauderdale", "IAD": "Washington", "IAH": "Houston", "JFK": "New York",
+    "LAX": "Los Angeles", "LHR": "London", "LIS": "Lisbon", "MAD": "Madrid", "MCO": "Orlando", "MEX": "Mexico City", "MIA": "Miami",
+    "MSP": "Minneapolis", "ORD": "Chicago", "PHL": "Philadelphia", "PTY": "Panama City", "SDQ": "Santo Domingo", "SFO": "San Francisco", "SJU": "San Juan",
+}
+
+
 def city(code: str, name: str | None) -> str:
-    # Expedia gives this hub's code where its city's name should be.
-    return {"PTY": "Panama City"}.get(code) or name or code
+    return HUBS.get(code) or name or code
 
 
 def leg(part: dict) -> dict:
