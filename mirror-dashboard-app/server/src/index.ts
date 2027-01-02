@@ -30,6 +30,8 @@ import { getWeather } from "./services/weather.js";
 import { setDisplayPower } from "./services/display.js";
 import { cleanIdea, listSuggestions, pickSuggestion, replaceSuggestions, setSuggestionStatus } from "./services/suggestions.js";
 import { CLIP_DIR, isClipId, listClips, looksLike, pcRequestAllowed, publishClip, saveClipFile, type ClipFile } from "./services/clips.js";
+import { addWeekendPlanToCalendar, cleanPlan, currentWeekendPlan, fetchWeekendMedia, saveWeekendFile, saveWeekendPlan, startWeekendFeed, weekendPlanById, weekendPlanByToken, WEEKEND_DIR } from "./services/weekendPlans.js";
+import { weekendIcs, weekendPage } from "./services/weekendPage.js";
 import { addGroceriesFromVoice, createCalendarEventFromVoice, createTaskFromVoice, openTasksForVoice, VoiceCommandError } from "./services/voiceCommands.js";
 import { AssistantError, getAssistantStatus } from "./services/assistant.js";
 import { chatInConversation, deleteConversation, getConversation, listConversations } from "./services/assistantHistory.js";
@@ -971,6 +973,80 @@ app.put("/api/tiktok-suggestions/:id/status", async (req, res, next) => {
   }
 });
 
+// Weekend ideas: the planner routine leaves one every Monday, Wednesday and Friday, in the feed
+// (checked every WEEKEND_FEED_MINUTES) or sent here from the PC. Home shows the newest one still ahead.
+app.get("/api/weekend-plan", async (_req, res, next) => {
+  try {
+    res.json({ plan: await currentWeekendPlan() });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/weekend-plan", async (req, res, next) => {
+  try {
+    if (!pcRequestAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing PC token." });
+    const plan = cleanPlan(req.body?.plan ?? req.body);
+    if (!plan) return res.status(400).json({ error: "A plan needs an id, a title, a place, and a start and end between 30 minutes and 16 hours apart." });
+    const saved = await saveWeekendPlan(plan);
+    // A clip given by link is copied in the background; the show plays without it meanwhile.
+    fetchWeekendMedia(plan).catch((error) => console.warn("Weekend media copy failed:", error instanceof Error ? error.message : error));
+    res.json({ plan: saved });
+  } catch (error) {
+    next(error);
+  }
+});
+
+for (const [kind, type, limit] of clipFileRoutes) {
+  app.put(`/api/weekend-plan/:id/${kind}`, express.raw({ type, limit: kind === "video" ? "40mb" : limit }), async (req, res, next) => {
+    try {
+      if (!pcRequestAllowed(req.get("authorization"))) return res.status(401).json({ error: "Wrong or missing PC token." });
+      if (!isClipId(req.params.id) || !(await weekendPlanById(req.params.id))) return res.status(404).json({ error: "Send the plan first." });
+      if (!Buffer.isBuffer(req.body) || !looksLike(kind, req.body)) return res.status(415).json({ error: `Expected ${type}.` });
+      await saveWeekendFile(req.params.id, kind, req.body);
+      res.sendStatus(204);
+    } catch (error) {
+      next(error);
+    }
+  });
+}
+
+// The "Add to our calendar" button on the wall: one entry on the wall's own calendar, however often it is tapped.
+app.post("/api/weekend-plan/:id/calendar", async (req, res, next) => {
+  try {
+    if (!isClipId(req.params.id)) return res.status(400).json({ error: "Bad plan id." });
+    const plan = await addWeekendPlanToCalendar(req.params.id);
+    if (!plan) return res.status(404).json({ error: "That idea is no longer saved." });
+    res.json({ plan });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Scanned from the wall: the plan, and a tap to put it in the phone's calendar.
+app.get("/weekend/:token", async (req, res, next) => {
+  try {
+    const plan = await weekendPlanByToken(req.params.token);
+    if (!plan) return res.status(404).type("html").send("<h1>That weekend idea has expired.</h1>");
+    res.type("html").send(weekendPage(plan, req.params.token));
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/weekend/:token/event.ics", async (req, res, next) => {
+  try {
+    const plan = await weekendPlanByToken(req.params.token);
+    if (!plan) return res.sendStatus(404);
+    res.set("Content-Disposition", `attachment; filename="${plan.id}.ics"`);
+    res.type("text/calendar; charset=utf-8").send(weekendIcs(plan));
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.use("/weekend-media", express.static(WEEKEND_DIR, { fallthrough: false, maxAge: "30d", setHeaders: (res) => res.set("X-Content-Type-Options", "nosniff") }));
+
 app.use("/clips", express.static(CLIP_DIR, { fallthrough: false, maxAge: "30d", setHeaders: (res) => res.set("X-Content-Type-Options", "nosniff") }));
 
 // The PC reads queued shipping emails with Claude on the family's subscription
@@ -1035,7 +1111,7 @@ app.use((error: unknown, req: express.Request, res: express.Response, _next: exp
     return res.status(500).json({ ...failure, message: "Something went wrong on the Pi saving that share." });
   }
   // Saved photos and clips: a missing file is a plain 404, an oversized upload a 413, not a server error.
-  if (req.path.startsWith("/media") || req.path.startsWith("/clips") || req.path.startsWith("/api/clips")) {
+  if (req.path.startsWith("/media") || req.path.startsWith("/clips") || req.path.startsWith("/api/clips") || req.path.startsWith("/weekend-media")) {
     const status = error && typeof error === "object" && typeof (error as { status?: unknown }).status === "number" ? (error as { status: number }).status : 500;
     if (status >= 500) console.error(error);
     return res.sendStatus(status);
@@ -1051,6 +1127,7 @@ app.listen(config.port, async () => {
   await getDb();
   startTravelDealScheduler();
   startPackageChecker(createCheckerDeps, config.packages.checkMinutes);
+  startWeekendFeed();
   networkMonitor.start();
   startPlaidSyncScheduler(config.plaid.syncMinutes);
   renameOldCategories().catch((error) => console.error("Category rename failed:", error));

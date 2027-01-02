@@ -339,6 +339,28 @@ export async function initializeSchema(database: Database) {
       updated_at TEXT NOT NULL
     );
   `);
+  // Weekend ideas from the planner routine; the newest one still ahead shows on Home.
+  await database.exec(`
+    CREATE TABLE IF NOT EXISTS weekend_plans (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      emoji TEXT NOT NULL,
+      title TEXT NOT NULL,
+      pitch TEXT NOT NULL,
+      steps TEXT NOT NULL,
+      start TEXT NOT NULL,
+      end TEXT NOT NULL,
+      place TEXT NOT NULL,
+      address TEXT NOT NULL,
+      cost TEXT NOT NULL,
+      weather TEXT NOT NULL,
+      link TEXT NOT NULL,
+      video_source TEXT,
+      token TEXT NOT NULL UNIQUE,
+      calendar_event_id TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
   // What the Network panel has seen on the router, and how fast the internet was.
   await database.exec(`
     CREATE TABLE IF NOT EXISTS network_devices (

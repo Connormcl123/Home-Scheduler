@@ -610,13 +610,14 @@ function DashboardApp() {
       <HomePanel
         dashboard={dashboard}
         now={now}
+        asleep={screenOff}
         onNavigate={(nextView, dealId) => {
           setFocusDealId(dealId ?? null);
           setView(nextView);
         }}
       />
     );
-  }, [dashboard, now, view, focusDealId, shareVersion, focusRecipeId, savedTripsKey, clearFocusRecipe, clearShowSaved, focusPackageId, clearFocusPackage]);
+  }, [dashboard, now, view, focusDealId, shareVersion, focusRecipeId, savedTripsKey, clearFocusRecipe, clearShowSaved, focusPackageId, clearFocusPackage, screenOff]);
 
   const clock = useMemo(() => {
     const parts = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).formatToParts(now);
@@ -885,10 +886,13 @@ function savedWhen(iso: string, now: Date) {
 function HomePanel({
   dashboard,
   now,
+  asleep,
   onNavigate
 }: {
   dashboard: DashboardSummary;
   now: Date;
+  /** The screen is switched off, so nothing should start playing. */
+  asleep: boolean;
   onNavigate: (view: View, dealId?: number) => void;
 }) {
   const [article, setArticle] = useState<HomeCard | null>(null);
@@ -998,6 +1002,8 @@ function HomePanel({
         dashboard={dashboard}
         ready={Boolean(dashboard.generatedAt)}
         now={now}
+        asleep={asleep}
+        holdShow={storyOpen}
         onNavigate={onNavigate}
         onOpenDeal={setDeal}
         // News opens here rather than navigating: the kiosk has no way back from an external site.

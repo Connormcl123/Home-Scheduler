@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
-import { ChefHat, Landmark, Newspaper, Plane, ShoppingBasket, StickyNote } from "lucide-react";
-import type { DashboardSummary, GroceryItem, MealPlanEntry, NewsArticle, Note, TravelDeal } from "@mirror-dashboard/shared";
-import { fetchGroceryItems, fetchMealPlan, fetchNotes, fetchTravelDeals } from "../api";
+import { CalendarCheck, CalendarPlus, ChefHat, Landmark, Newspaper, PartyPopper, Plane, Play, ShoppingBasket, StickyNote } from "lucide-react";
+import type { DashboardSummary, GroceryItem, MealPlanEntry, NewsArticle, Note, TravelDeal, WeekendPlan } from "@mirror-dashboard/shared";
+import { addWeekendPlanToCalendar, fetchGroceryItems, fetchMealPlan, fetchNotes, fetchTravelDeals, fetchWeekendPlan } from "../api";
+import { safeStorageGet, safeStorageSet } from "../storage";
+import { twemojiUrl } from "../grocery/quickAdd";
+import { WeekendShow } from "./WeekendShow";
+import { showDue, showKey, whenLabel } from "./weekendText";
 import { dateKey } from "../packages/packageText";
 import { budgetLine, dollars, freshDeals, moneyPace } from "./homeText";
 import { DayRail } from "./DayRail";
@@ -27,7 +31,9 @@ export function HomeBoard({
   now,
   onNavigate,
   onOpenNews,
-  onOpenDeal
+  onOpenDeal,
+  asleep = false,
+  holdShow = false
 }: {
   dashboard: DashboardSummary;
   /** False until the first real or saved summary: the lists say they are loading rather than empty. */
@@ -36,6 +42,10 @@ export function HomeBoard({
   onNavigate: (target: HomeTarget, dealId?: number) => void;
   onOpenNews: (article: NewsArticle) => void;
   onOpenDeal: (deal: TravelDeal) => void;
+  /** The screen is switched off: the weekend show waits for it to wake. */
+  asleep?: boolean;
+  /** Something else is on screen (the morning story): the weekend show waits its turn. */
+  holdShow?: boolean;
 }) {
   // The summary covers calendar, tasks, money and news; the rest refresh here.
   // The grocery list also changes from the phone, so it refreshes every minute.
@@ -51,6 +61,17 @@ export function HomeBoard({
     return () => window.clearInterval(timer);
   }, [dashboard.todayNote]);
   const hasTikTok = tiktok.clips.length > 0 || tiktok.ideas.length > 0;
+  const weekendFeed = useFeed(fetchWeekendPlan, 300_000);
+  const weekend = weekendFeed.data;
+  const [showing, setShowing] = useState(false);
+
+  // Mondays, Wednesdays and Fridays the weekend idea plays by itself, once a day, while the screen is on.
+  useEffect(() => {
+    if (!weekend || showing || asleep || holdShow) return;
+    if (!showDue(weekend, now, safeStorageGet("mirror-dashboard-weekend-shown"))) return;
+    safeStorageSet("mirror-dashboard-weekend-shown", showKey(weekend, now));
+    setShowing(true);
+  }, [weekend, now, showing, asleep, holdShow]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -69,6 +90,7 @@ export function HomeBoard({
         </Rise>
         <Rise step={6} className="flex min-h-0 min-w-0 flex-col gap-4">
           <Budget dashboard={dashboard} ready={ready} now={now} onOpen={() => onNavigate("finance")} />
+          {weekend && <WeekendCard plan={weekend} now={now} onWatch={() => setShowing(true)} onChanged={weekendFeed.setData} />}
           {dashboard.news.length > 0 && <Headlines articles={dashboard.news} onOpen={onOpenNews} />}
         </Rise>
       </div>
@@ -83,7 +105,51 @@ export function HomeBoard({
         </Rise>
       )}
       <TikTokSheets tiktok={tiktok} now={now} />
+      {showing && weekend && <WeekendShow plan={weekend} now={now} onClose={() => setShowing(false)} onChanged={weekendFeed.setData} />}
     </div>
+  );
+}
+
+/**
+ * This weekend's idea under the budget: a tap plays the show again, and the
+ * calendar button puts it on the wall's calendar without opening anything.
+ */
+function WeekendCard({ plan, now, onWatch, onChanged }: { plan: WeekendPlan; now: Date; onWatch: () => void; onChanged: (plan: WeekendPlan) => void }) {
+  const [adding, setAdding] = useState(false);
+  async function add() {
+    setAdding(true);
+    try {
+      onChanged(await addWeekendPlanToCalendar(plan.id));
+    } catch {
+      // The button stays, so another tap tries again.
+    } finally {
+      setAdding(false);
+    }
+  }
+  return (
+    <section aria-label="Weekend idea" className="shrink-0">
+      <SectionHead icon={PartyPopper} title={plan.kind === "date" ? "Date idea" : "This weekend"} onOpen={onWatch} />
+      <div className="flex min-w-0 items-center gap-4">
+        <button type="button" onClick={onWatch} className="relative h-[76px] w-[76px] shrink-0 overflow-hidden rounded-2xl bg-amb-well active:scale-95" aria-label="Watch the weekend idea">
+          {plan.posterUrl ? <Thumb src={plan.posterUrl} className="h-full w-full" /> : <img src={twemojiUrl(plan.emoji)} alt="" className="absolute inset-3 h-[52px] w-[52px]" />}
+          <span className="absolute bottom-1 right-1 flex h-7 w-7 items-center justify-center rounded-full bg-amb-accent text-amb-accent-ink">
+            <Play className="h-4 w-4" fill="currentColor" />
+          </span>
+        </button>
+        <button type="button" onClick={onWatch} className="min-w-0 flex-1 text-left active:opacity-60">
+          <span className="line-clamp-1 font-display text-[29px] leading-tight text-amb-ink">{plan.title}</span>
+          <span className="block truncate text-xl leading-6 text-amb-muted">{whenLabel(plan, now)}</span>
+        </button>
+        {plan.calendarEventId ? (
+          <span className="flex shrink-0 items-center gap-1.5 text-xl font-semibold text-amb-muted"><CalendarCheck className="h-6 w-6" /> Added</span>
+        ) : (
+          <button type="button" disabled={adding} onClick={() => void add()} aria-label="Add to our calendar"
+            className="flex h-14 shrink-0 items-center gap-2 rounded-full border border-amb-border bg-amb-card px-4 text-xl font-semibold text-amb-ink active:scale-95 disabled:opacity-60">
+            <CalendarPlus className="h-6 w-6" /> {adding ? "Adding" : "Add"}
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 
