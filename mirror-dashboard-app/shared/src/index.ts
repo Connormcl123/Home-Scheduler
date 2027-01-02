@@ -33,6 +33,8 @@ export interface Note {
 
 export interface WeatherSummary {
   locationName: string;
+  /** When these numbers were read; older than a few minutes when the provider is unreachable. */
+  asOf?: string;
   current: {
     temperature: number;
     apparentTemperature: number;
@@ -56,6 +58,8 @@ export interface NewsArticle {
   link: string;
   publishedAt?: string;
   imageUrl?: string | null;
+  /** The feed's own opening lines, as plain text. */
+  summary?: string | null;
 }
 
 export interface FinanceQuote {
@@ -310,7 +314,8 @@ export interface DashboardSummary {
   calendar: CalendarEvent[];
   tasks: Task[];
   todayNote: Note | null;
-  weather: WeatherSummary;
+  /** Null until a first real reading arrives. */
+  weather: WeatherSummary | null;
   news: NewsArticle[];
   finance: {
     provider: string;

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PackageEvent, PackageView } from "@mirror-dashboard/shared";
-import { arrivalLine, arrivalPhrase, eventLabel, groupByDay, newestEvent, nextBanner, stepIndex, trackingUrl, updatedAgo } from "../src/packages/packageText";
+import { arrivalLine, arrivalPhrase, eventLabel, groupByDay, homePackages, newestEvent, nextBanner, stepIndex, trackingUrl, updatedAgo } from "../src/packages/packageText";
 
 // Tuesday 15 September 2026, 10:00 local time.
 const now = new Date(2026, 8, 15, 10, 0);
@@ -85,4 +85,16 @@ test("the banner starts where the list ends, then announces the newest new event
   assert.equal(eventLabel(event(10, "out_for_delivery", "Lamp")), "Out for delivery: Lamp");
   assert.deepEqual(nextBanner(11, { lastId: 11, events: [] }), { lastId: 11, announce: null });
   assert.equal(newestEvent([]), null);
+});
+
+test("Home leads with the next package to expect, never a delivered or late one", () => {
+  const late = pkg({ id: 1, item: "Late", arrivalStart: "2026-09-04", arrivalEnd: "2026-09-05" });
+  const done = pkg({ id: 2, item: "Done", status: "delivered", deliveredAt: now.toISOString() });
+  const soon = pkg({ id: 3, item: "Soon", arrivalStart: "2026-09-16" });
+  const today = pkg({ id: 4, item: "Today", arrivalStart: "2026-09-15" });
+  const van = pkg({ id: 5, item: "Van", status: "out_for_delivery" });
+  assert.equal(homePackages([late, done, soon, today, van], now).lead?.item, "Van");
+  assert.deepEqual(homePackages([late, done, soon, today], now), { lead: today, note: "Arriving today, 1 more coming, 1 past due" });
+  assert.equal(homePackages([late, done], now).lead?.item, "Done");
+  assert.deepEqual(homePackages([late], now), { lead: null, note: "1 package is past its delivery date" });
 });

@@ -64,6 +64,30 @@ export function arrivalLine(pkg: Arrival & Pick<PackageView, "store">, now: Date
   return pkg.store ? `${pkg.store}, ${phrase}` : phrase.charAt(0).toUpperCase() + phrase.slice(1);
 }
 
+/** True once the last day it was expected has passed without a delivery. */
+export function isLate(pkg: Arrival, now: Date): boolean {
+  const last = pkg.arrivalEnd ?? pkg.arrivalStart;
+  return pkg.status !== "delivered" && last !== null && last < dateKey(now);
+}
+
+/**
+ * What Home says about packages: the next one to expect, then an honest count of
+ * the rest. Late ones never lead and are never called "on the way".
+ */
+export function homePackages(active: PackageView[], now: Date): { lead: PackageView | null; note: string } {
+  const late = active.filter((pkg) => isLate(pkg, now)).length;
+  const rank = (pkg: PackageView) => (pkg.status === "out_for_delivery" ? 0 : pkg.status === "delivered" ? 2 : pkg.arrivalStart ? 1 : pkg.status === "shipped" ? 3 : 4);
+  const current = active
+    .filter((pkg) => !isLate(pkg, now))
+    .sort((a, b) => rank(a) - rank(b) || (a.arrivalStart ?? "").localeCompare(b.arrivalStart ?? ""));
+  const lead = current[0] ?? null;
+  const more = current.slice(1).filter((pkg) => pkg.status !== "delivered").length;
+  const phrase = lead ? arrivalPhrase(lead, now) : "";
+  const parts = [phrase && phrase.charAt(0).toUpperCase() + phrase.slice(1), more && `${more} more coming`, late && `${late} past due`].filter(Boolean);
+  if (!lead) return { lead, note: late === 1 ? "1 package is past its delivery date" : `${late} packages are past their delivery dates` };
+  return { lead, note: parts.join(", ") };
+}
+
 export type DayGroup = { heading: string; packages: PackageView[] };
 
 function headingFor(key: string, today: string): string {

@@ -58,8 +58,8 @@ export const AMBIENT_PALETTES: Record<AmbientKey, AmbientPalette> = {
     dark: false
   },
   dusk: {
-    bg: "linear-gradient(180deg, oklch(0.42 0.09 300) 0%, oklch(0.58 0.13 350) 50%, oklch(0.74 0.12 55) 100%)",
-    sun: "radial-gradient(circle, oklch(0.88 0.13 65 / 0.85) 0%, oklch(0.75 0.15 40 / 0.35) 36%, transparent 64%)",
+    bg: "linear-gradient(180deg, oklch(0.36 0.09 300) 0%, oklch(0.42 0.12 345) 50%, oklch(0.47 0.11 45) 100%)",
+    sun: "radial-gradient(circle, oklch(0.6 0.16 45 / 0.6) 0%, oklch(0.55 0.15 35 / 0.3) 36%, transparent 64%)",
     ink: "oklch(0.97 0.015 60)",
     muted: "oklch(0.95 0.025 40)",
     card: "oklch(0.25 0.06 320 / 0.6)",
@@ -74,7 +74,7 @@ export const AMBIENT_PALETTES: Record<AmbientKey, AmbientPalette> = {
   },
   night: {
     bg: "linear-gradient(180deg, oklch(0.16 0.04 270) 0%, oklch(0.22 0.05 265) 56%, oklch(0.27 0.05 245) 100%)",
-    sun: "radial-gradient(circle, oklch(0.93 0.02 250 / 0.5) 0%, oklch(0.7 0.05 250 / 0.12) 30%, transparent 60%)",
+    sun: "radial-gradient(circle, oklch(0.5 0.05 255 / 0.55) 0%, oklch(0.5 0.05 250 / 0.15) 30%, transparent 60%)",
     ink: "oklch(0.94 0.012 260)",
     muted: "oklch(0.75 0.03 260)",
     card: "oklch(0.28 0.04 265 / 0.62)",
@@ -101,22 +101,27 @@ export function ambientKeyFor(date: Date): AmbientKey {
   return "night";
 }
 
-export function greetingFor(date: Date) {
+/** Null in the small hours, when no greeting fits. */
+export function greetingFor(date: Date): string | null {
   const hour = date.getHours();
   if (hour >= 5 && hour < 12) return "Good morning";
   if (hour >= 12 && hour < 17) return "Good afternoon";
-  if (hour >= 17 && hour < 21) return "Good evening";
-  return "Good night";
+  return hour >= 17 ? "Good evening" : null;
+}
+
+/** Choosing Night by hand lasts until the next dawn (5 am), so a dark evening never becomes a dark morning. */
+export function nextDawn(now: Date): number {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + (now.getHours() >= 5 ? 1 : 0), 5).getTime();
 }
 
 /**
  * The palette for right now, plus the CSS variables to put on <main>.
- * `forceNight` is the rail's moon button: it pins the night palette.
+ * `night` is the rail's Auto / Night button.
  * Memoised on the palette key, so the once-a-second clock tick does not
  * rebuild the style object - the palette only changes a few times a day.
  */
-export function useAmbient(now: Date, forceNight: boolean) {
-  const key: AmbientKey = forceNight ? "night" : ambientKeyFor(now);
+export function useAmbient(now: Date, night: boolean) {
+  const key: AmbientKey = night ? "night" : ambientKeyFor(now);
   return useMemo(() => {
     const palette = AMBIENT_PALETTES[key];
     const style = {

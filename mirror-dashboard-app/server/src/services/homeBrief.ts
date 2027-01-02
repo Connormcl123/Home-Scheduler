@@ -11,6 +11,7 @@ import { getWeather } from "./weather.js";
 import { listTravelDeals } from "./travelDeals.js";
 import { getFinanceSummary } from "./finance/index.js";
 import { getTonightsMeal } from "./recipes.js";
+import { localHeadline } from "./homeHeadline.js";
 import { listPackageViews } from "./packages/store.js";
 import { describePackages } from "./packages/text.js";
 import { eventWhen, todayIso } from "../utils/dates.js";
@@ -131,7 +132,7 @@ const PULSE_SCHEMA = {
 
 // The model call is the slow part, so hold the result briefly. The dashboard
 // polls every five minutes and ranking does not meaningfully change that fast.
-let pulseCache: { at: number; value: HomePulse } | null = null;
+let pulseCache: { until: number; value: HomePulse } | null = null;
 const PULSE_TTL_MS = 25 * 60 * 1000;
 
 /** Ranking that works with no API key, and catches a model failure. */
@@ -180,9 +181,7 @@ function fallbackPulse(ctx: Awaited<ReturnType<typeof collectContext>>): HomePul
 
   return {
     generatedAt: new Date().toISOString(),
-    headline: next
-      ? `Next up: ${next.title.trim()}, ${eventWhen(next, ctx.now)}.`
-      : "Nothing scheduled right now.",
+    headline: localHeadline({ now: ctx.now, events: ctx.events, tasks: ctx.tasks, packages: ctx.packages, dinner: ctx.meal?.recipe?.title }),
     cards,
     source: "local"
   };
@@ -211,7 +210,7 @@ function decorate(cards: HomeCard[], ctx: Awaited<ReturnType<typeof collectConte
 }
 
 export async function getHomePulse(force = false): Promise<HomePulse> {
-  if (!force && pulseCache && Date.now() - pulseCache.at < PULSE_TTL_MS) return pulseCache.value;
+  if (!force && pulseCache && Date.now() < pulseCache.until) return pulseCache.value;
 
   const ctx = await collectContext();
   if (!config.anthropic.apiKey) return fallbackPulse(ctx);
@@ -239,7 +238,9 @@ export async function getHomePulse(force = false): Promise<HomePulse> {
       cards: decorate(parsed.cards || [], ctx),
       source: "ai"
     };
-    pulseCache = { at: Date.now(), value };
+    // A line about something still to come is wrong once it starts.
+    const starts = ctx.events.map((event) => new Date(event.start).getTime()).filter((start) => start > Date.now());
+    pulseCache = { until: Math.min(Date.now() + PULSE_TTL_MS, ...starts), value };
     return value;
   } catch (error) {
     console.warn("Home pulse fell back to local ranking:", error instanceof Error ? error.message : error);

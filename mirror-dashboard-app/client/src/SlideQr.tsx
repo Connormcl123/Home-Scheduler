@@ -15,7 +15,7 @@ export function SlideQr({ url, label = "Scan to open on your phone" }: { url: st
   return (
     <div className="flex items-center gap-4 rounded-2xl bg-white/95 p-4">
       <img src={src} alt="" className="h-28 w-28" />
-      <p className="max-w-[9rem] text-lg font-bold leading-tight text-amb-ink">{label}</p>
+      <p className="max-w-[9rem] text-xl font-bold leading-tight text-slate-900">{label}</p>
     </div>
   );
 }

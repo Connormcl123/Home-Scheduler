@@ -33,10 +33,10 @@ Run from the repo root (`mirror-dashboard-app/`):
 - **Remote access is Tailscale only.** The server has no authentication, and the dashboard holds finance data and can spend the Anthropic key via `/api/assistant/chat` - never expose port 4174 publicly (no ngrok, no port forwarding). The Pi's tailnet name is `connor`; set `MIRROR_PI_HOST=connor` to deploy from anywhere.
 - `sudo` on the Pi is **not** passwordless. Only `systemctl restart mirror-dashboard` is, via `/etc/sudoers.d/mirror-dashboard`. Installing packages needs the user.
 - Config is centralized in `server/src/config.ts`, reading `.env` at repo root (copy from `.env.example`). Never commit real keys.
-- Every external provider (iCal, Open-Meteo weather, RSS, Yahoo finance, Plaid, Google Places, OpenAI travel itineraries, Gmail) must degrade gracefully to mock/local fallback data when unconfigured or offline — the Pi should never show a broken panel.
+- Every external provider (iCal, Open-Meteo weather, RSS, Yahoo finance, Plaid, Google Places, OpenAI travel itineraries, Gmail) must degrade gracefully when unconfigured or offline — the Pi should never show a broken panel, but never made-up data either: keep the last real reading with its age, or say plainly it is missing (sample data only for a provider nobody has set up).
 - `data/mirror-dashboard.sqlite` holds Plaid access tokens, the Gmail refresh token and personal finance data — treat as sensitive, never commit.
 - UI is touch-first: large tap targets, no hover-only affordances. Performance matters — the Pi 4 is weak, so avoid heavy blur/shadow effects (there is a "performance mode" that strips them) and keep re-renders cheap.
-- Colours come from the Ambient tokens, not hard-coded white/slate classes (see Design below). The rail's moon button pins the night palette (`mirror-dashboard-force-night` in localStorage).
+- Colours come from the Ambient tokens, not hard-coded white/slate classes (see Design below). The rail's Auto / Night button holds the night palette until 5 am (`mirror-dashboard-night-until` in localStorage).
 - Burn-in protection: layout shifts a few pixels every 10 min; auto-refresh every 5 min.
 - Calendar drag/resize on the weekly board is UI-only (mock events); persistence to Google/iCal is a future phase.
 
@@ -47,7 +47,8 @@ UI work follows the **`frontend-design` skill** (`.claude/skills/frontend-design
 - **Ambient** (chosen 2026-09-11): the screen is tinted like the sky outside. Four palettes (dawn, morning, dusk, night) live in `client/src/ambient.ts` and reach Tailwind as the `amb-*` colours: `ink`, `muted`, `card`, `rail`, `well`, `sheet`, `border`, `accent`, `accent-ink`. Use them for every surface and text colour so all four palettes work.
 - **Type**: Instrument Serif (`font-display`) for the clock, headings and card titles; Instrument Sans for everything else.
 - **Surfaces**: translucent tinted cards with no backdrop blur (the Pi's GPU can't afford it). `well` for rows inside a card, `sheet` (opaque) for dialogs.
-- **Motion**: one orchestrated entrance on Home (Motion, `motion/react`); anywhere else, motion only answers a touch.
+- **Home** (`client/src/home/`): text is 20px at the smallest, balances stay on the Finance tab, and anything that starts work elsewhere (TikTok clips) shows a preview first.
+- **Motion**: one orchestrated entrance on Home, once per page load (Motion, `motion/react`); anywhere else, motion only answers a touch.
 - **Readability**: text passes WCAG AA against all four palettes and reads from across a room.
 - **Avoid the skill's generic tells**: tracked ALL-CAPS labels, `A · B · C` meta strings, a single accented word in a headline, labels that say nothing the content doesn't.
 - Design sources and the rejected directions are in `design/home-directions/`.

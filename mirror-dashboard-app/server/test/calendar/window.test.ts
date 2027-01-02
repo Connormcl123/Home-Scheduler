@@ -16,6 +16,11 @@ test("a moved event stays when it lands beyond the feed's 45 days", () => {
   assert.equal(placeFeedEvents([event("a", on(10, 24))], move("a", new Date(2027, 4, 1).toISOString()), window).length, 1);
 });
 
+test("a trip stays until it ends, not just for its first day", () => {
+  const trip = { ...event("trip", on(10, 19)), end: on(10, 23) };
+  assert.equal(placeFeedEvents([trip], new Map(), window).length, 1);
+});
+
 test("untouched events keep to the usual window", () => {
   const events = [event("old", on(10, 2)), event("soon", on(10, 24)), event("far", new Date(2027, 4, 1).toISOString())];
   assert.deepEqual(placeFeedEvents(events, new Map(), window).map((item) => item.id), ["soon"]);

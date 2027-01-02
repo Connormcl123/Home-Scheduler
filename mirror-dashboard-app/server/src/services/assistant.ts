@@ -281,7 +281,7 @@ const handlers: Record<string, ToolHandler> = {
     return note;
   },
   async get_weather() {
-    return getWeather();
+    return (await getWeather()) ?? { error: "The weather service cannot be reached right now." };
   },
   async list_recipes() {
     const recipes = await listRecipes();

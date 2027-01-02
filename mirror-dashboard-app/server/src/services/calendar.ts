@@ -26,7 +26,8 @@ export async function getCalendarEvents(range?: { from: Date; to: Date }): Promi
   const events = [...localEvents, ...placeFeedEvents(eventGroups.flat(), overrides, window)]
     .sort((a, b) => a.start.localeCompare(b.start));
 
-  return events.length ? events : mockCalendarEvents();
+  // Sample events only for a calendar nobody has set up yet: with real ones, empty means empty.
+  return events.length || feedUrls.length ? events : mockCalendarEvents();
 }
 
 /**
@@ -69,11 +70,11 @@ function applyOverrides(events: CalendarEvent[], overrides: Map<string, Override
 
 export type FeedWindow = { from: Date; to: Date; movedTo: Date };
 
-/** The window applies to where an event is now, so a moved one does not vanish once its first day passes. */
+/** The window applies to where an event is now and until it ends, so neither a moved one nor a trip vanishes after its first day. */
 export function placeFeedEvents(events: CalendarEvent[], overrides: Map<string, OverrideRow>, window: FeedWindow): CalendarEvent[] {
   return applyOverrides(events, overrides).filter((event) => {
     const start = new Date(event.start);
-    return start >= window.from && start <= (event.moved ? window.movedTo : window.to);
+    return new Date(event.end ?? event.start) >= window.from && start <= (event.moved ? window.movedTo : window.to);
   });
 }
 

@@ -24,7 +24,7 @@ function rowToEvent(row: LocalCalendarRow): CalendarEvent {
 export async function listLocalCalendarEvents(range: { from: Date; to: Date }): Promise<CalendarEvent[]> {
   const db = await getDb();
   const rows = await db.all<LocalCalendarRow[]>(
-    "SELECT id, title, start, end, location, source FROM local_calendar_events WHERE start >= ? AND start <= ? ORDER BY start ASC",
+    "SELECT id, title, start, end, location, source FROM local_calendar_events WHERE COALESCE(end, start) >= ? AND start <= ? ORDER BY start ASC",
     range.from.toISOString(),
     range.to.toISOString()
   );

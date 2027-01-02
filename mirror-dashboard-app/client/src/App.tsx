@@ -1,6 +1,6 @@
 import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { greetingFor, useAmbient } from "./ambient";
+import { greetingFor, nextDawn, useAmbient } from "./ambient";
 import { ShareBanner } from "./ShareBanner";
 import { groupByRecipe, type RecipeGroup } from "./grocery/groceryGroups";
 import { groceryQuickCategories, twemojiUrl, type QuickCategory } from "./grocery/quickAdd";
@@ -19,11 +19,13 @@ import { CarouselControls, DealCarousel } from "./travel/DealCarousel";
 import { dealAccent } from "./travel/dealAccent";
 import { safeStorageGet, safeStorageSet } from "./storage";
 import { FINANCE_CATEGORIES } from "@mirror-dashboard/shared";
-import { stepIndex } from "./packages/packageText";
+import { dateKey, homePackages } from "./packages/packageText";
+import { quietTimes, timeOf, weatherLines } from "./home/homeText";
+import { Rise, useFirstEntrance } from "./home/Rise";
 import { guardWindowOpen } from "./kioskGuard";
 import { acceptsDragScroll, dragAxis, flingStep, releaseVelocity, type ScrollSample } from "./dragScroll";
 import type { ShareImport, ApiIntegrationStatus, HomeCard, HomeCardKind, MealPlanEntry, PackageEvent, PackagesResponse, Recipe, StorySlideKind, HomePulse, MorningStory, StorySlide, TravelDeal, TravelDealsResponse, AssistantAction, AssistantConversationSummary, AssistantStatus, CalendarEvent, DashboardSummary, FinanceQuote, FinanceTransaction, FinanceWatchlistItem, GroceryItem, GroceryStatus, NewsArticle, Note, PersonalFinanceSummary, PlaidConnectionStatus, Priority, RssFeed, Task, TravelInspiration, TravelItineraryResult } from "@mirror-dashboard/shared";
-import { ArrowDownRight, ArrowUp, ArrowUpRight, BedDouble, Bot, ChefHat, UtensilsCrossed, Send, CalendarDays, Car, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CloudSun, CreditCard, DollarSign, ExternalLink, Home, Landmark, Luggage, MapPinned, Moon, PieChart, Plane, Route, type LucideIcon, Newspaper, Package, Plus, Power, RefreshCw, Save, Settings, ShoppingBasket, Sparkles, StickyNote, SunMedium, Trash2, Utensils, Wallet, Wifi, WifiOff, X } from "lucide-react";
+import { ArrowDownRight, ArrowUp, ArrowUpRight, BedDouble, Bot, ChefHat, UtensilsCrossed, Send, CalendarDays, Car, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CreditCard, DollarSign, ExternalLink, Home, Landmark, Luggage, MapPinned, Moon, PieChart, Plane, Play, Route, type LucideIcon, Newspaper, Package, Plus, Power, RefreshCw, Save, Settings, ShoppingBasket, Sparkles, StickyNote, SunMedium, Trash2, Utensils, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import {
   createGroceryItem,
   createPlaidLinkToken,
@@ -125,78 +127,45 @@ declare global {
   }
 }
 
-const demoPersonalFinance: PersonalFinanceSummary = {
-  provider: "demo",
+// Blank rather than sample numbers: this is a real family's wall, and made-up figures there read as true.
+const blankPersonalFinance: PersonalFinanceSummary = {
+  provider: "none",
   monthLabel: new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(new Date()),
-  totalCash: 17120.92,
-  totalDebt: 1950.58,
-  monthlyIncome: 4900,
-  monthlySpending: 1559.69,
-  cashFlow: 3340.31,
-  budgetLimit: 2410,
-  budgetSpent: 1519.1,
-  accounts: [
-    { id: 1, name: "Everyday Checking", institution: "Local Bank", type: "checking", balance: 4280.22, currency: "USD", lastSyncedAt: new Date().toISOString() },
-    { id: 2, name: "Family Savings", institution: "Local Bank", type: "savings", balance: 12840.7, currency: "USD", lastSyncedAt: new Date().toISOString() },
-    { id: 3, name: "Rewards Card", institution: "Credit Card", type: "credit", balance: -1430.18, currency: "USD", lastSyncedAt: new Date().toISOString() }
-  ],
-  budgets: [
-    { id: 1, category: "Groceries", limitAmount: 850, spentAmount: 310.5, color: "#10b981" },
-    { id: 2, category: "Dining", limitAmount: 300, spentAmount: 75.63, color: "#f97316" },
-    { id: 3, category: "Gas", limitAmount: 260, spentAmount: 48.2, color: "#0ea5e9" },
-    { id: 4, category: "Home", limitAmount: 500, spentAmount: 91.33, color: "#8b5cf6" },
-    { id: 5, category: "Shopping", limitAmount: 450, spentAmount: 192.59, color: "#ec4899" }
-  ],
-  recentTransactions: [
-    { id: 1, merchant: "Grocery Market", category: "Groceries", amount: -126.4, transactionDate: today() },
-    { id: 2, merchant: "Gas Station", category: "Gas", amount: -48.2, transactionDate: today() },
-    { id: 3, merchant: "Paycheck", category: "Income", amount: 2450, transactionDate: today() }
-  ],
+  totalCash: 0,
+  totalDebt: 0,
+  monthlyIncome: 0,
+  monthlySpending: 0,
+  cashFlow: 0,
+  budgetLimit: 0,
+  budgetSpent: 0,
+  accounts: [],
+  budgets: [],
+  recentTransactions: [],
   uncategorizedTransactions: [],
   categoryRules: [],
-  trend: [
-    { label: "W1", income: 2450, spending: 360 },
-    { label: "W2", income: 0, spending: 420 },
-    { label: "W3", income: 2450, spending: 515 },
-    { label: "W4", income: 0, spending: 265 }
-  ],
-  insights: ["Groceries are tracking comfortably under budget.", "Cash flow is positive this month.", "AI analysis can be enabled once a data provider is connected."]
+  trend: [],
+  insights: []
 };
 
-const demoDashboard: DashboardSummary = {
-  generatedAt: new Date().toISOString(),
-  calendar: [
-    { id: "1", title: "School pickup", start: new Date().toISOString(), source: "demo" },
-    { id: "2", title: "Dinner prep", start: tomorrowAt(18, 0), source: "demo" },
-    { id: "3", title: "Weekend planning", start: tomorrowAt(10, 30), source: "demo" }
-  ],
-  tasks: [
-    { id: 1, title: "Pack lunches", priority: "high", completed: false, dueDate: today(), createdAt: "", updatedAt: "" },
-    { id: 2, title: "Pay water bill", priority: "normal", completed: false, dueDate: today(), createdAt: "", updatedAt: "" },
-    { id: 3, title: "Order groceries", priority: "low", completed: true, dueDate: today(), createdAt: "", updatedAt: "" }
-  ],
-  todayNote: { id: 1, date: today(), body: "Remember early pickup and check the family budget after dinner.", createdAt: "", updatedAt: "" },
-  weather: {
-    locationName: "Home",
-    current: { temperature: 72, apparentTemperature: 74, windSpeed: 6, weatherCode: 2, description: "Partly cloudy" },
-    daily: [
-      { date: today(), high: 76, low: 61, weatherCode: 2, description: "Partly cloudy" },
-      { date: tomorrowDate(), high: 73, low: 58, weatherCode: 1, description: "Mostly clear" }
-    ]
-  },
-  news: [
-    { id: "n1", title: "Local morning briefing", source: "NPR", link: "#", publishedAt: new Date().toISOString() },
-    { id: "n2", title: "Markets open steady ahead of earnings", source: "Finance", link: "#", publishedAt: new Date().toISOString() }
-  ],
-  finance: {
-    provider: "demo",
-    quotes: [
-      { symbol: "SPY", name: "S&P 500 ETF", price: 542.31, change: 2.44, changePercent: 0.45 },
-      { symbol: "AAPL", name: "Apple", price: 214.72, change: -1.18, changePercent: -0.55 }
-    ],
-    personal: demoPersonalFinance
-  }
+const blankDashboard: DashboardSummary = {
+  generatedAt: "",
+  calendar: [],
+  tasks: [],
+  todayNote: null,
+  weather: null,
+  news: [],
+  finance: { provider: "none", quotes: [], personal: blankPersonalFinance }
 };
+
+/** The last real summary, so a restart opens on what the family last saw. */
+function savedDashboard(): DashboardSummary | null {
+  try {
+    const saved = JSON.parse(safeStorageGet("mirror-dashboard-last-dashboard") ?? "null");
+    return saved?.generatedAt && Array.isArray(saved.calendar) && saved.finance?.personal ? saved : null;
+  } catch {
+    return null;
+  }
+}
 
 const navItems: Array<{ view: View; label: string; icon: LucideIcon }> = [
   { view: "home", label: "Home", icon: Home },
@@ -348,14 +317,14 @@ export default function App() {
 }
 
 function DashboardApp() {
-  const [dashboard, setDashboard] = useState<DashboardSummary>(demoDashboard);
+  const [dashboard, setDashboard] = useState<DashboardSummary>(() => savedDashboard() ?? blankDashboard);
   const [view, setView] = useState<View>("home");
-  const [error, setError] = useState<string | null>(null);
+  const [unreachable, setUnreachable] = useState(false);
   const [now, setNow] = useState(new Date());
-  const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
   const [isOnline, setIsOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
-  // The moon button pins the night palette; otherwise it follows the clock.
-  const [darkMode, setDarkMode] = useState(() => safeStorageGet("mirror-dashboard-force-night") === "yes");
+  // Night chosen by hand, until this moment; otherwise the palette follows the clock.
+  const [nightUntil, setNightUntil] = useState(() => Number(safeStorageGet("mirror-dashboard-night-until")) || 0);
+  const night = now.getTime() < nightUntil;
   const [screenOff, setScreenOff] = useState(false);
   const [burnInStep, setBurnInStep] = useState(0);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
@@ -400,21 +369,11 @@ function DashboardApp() {
     fetchDashboard()
       .then((data) => {
         setDashboard(data);
-        setError(null);
-        setLastRefresh(new Date());
+        setUnreachable(false);
         safeStorageSet("mirror-dashboard-last-dashboard", JSON.stringify(data));
       })
-      .catch((err: Error) => {
-        setError(err.message);
-        const cached = safeStorageGet("mirror-dashboard-last-dashboard");
-        if (cached) {
-          try {
-            setDashboard(JSON.parse(cached));
-          } catch {
-            setDashboard(demoDashboard);
-          }
-        }
-      });
+      // What is already on screen stays, with its age said above it.
+      .catch(() => setUnreachable(true));
   };
 
   // Chromium runs with --kiosk, so there is no back button or address bar: any
@@ -484,8 +443,8 @@ function DashboardApp() {
   }, []);
 
   useEffect(() => {
-    safeStorageSet("mirror-dashboard-force-night", darkMode ? "yes" : "no");
-  }, [darkMode]);
+    safeStorageSet("mirror-dashboard-night-until", String(nightUntil));
+  }, [nightUntil]);
 
   useEffect(() => {
     safeStorageSet("mirror-dashboard-nav-order", JSON.stringify(navOrder));
@@ -670,7 +629,7 @@ function DashboardApp() {
     };
   }, [now]);
 
-  const ambient = useAmbient(now, darkMode);
+  const ambient = useAmbient(now, night);
 
   // Dusk and night palettes are dark, so the dark: styles switch on with them.
   // Mirrored onto <html> as well: shadcn/Radix dialogs portal into <body>,
@@ -798,36 +757,15 @@ function DashboardApp() {
         className="pointer-events-none absolute right-[120px] top-[-260px] h-[760px] w-[760px] rounded-full"
         style={{ background: "var(--amb-sun)" }}
       />
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center">
-        {(!isOnline || error) && (
-          <div className="mt-3 flex items-center gap-3 rounded-full bg-amber-100 px-5 py-3 text-lg font-bold text-amber-900 shadow-lg">
-            <WifiOff className="h-5 w-5" />
-            {!isOnline ? "Offline - showing last saved dashboard" : "Provider issue - fallback data is active"}
-          </div>
-        )}
-      </div>
       <div className={`mx-auto flex h-screen max-h-screen max-w-[1920px] gap-4 overflow-hidden px-5 py-4 transition-transform duration-700 ${keyboardVisible ? "pb-80" : ""}`} style={{ transform: `translate(${shift.x}px, ${shift.y}px)` }}>
-        <aside className="flex w-32 shrink-0 flex-col items-center gap-2 rounded-[32px] border border-amb-border bg-amb-rail p-3">
-          <div className="w-full pb-1 text-center">
-            <p className="font-display text-4xl leading-none">{clock.time}</p>
-            <p className="text-sm font-semibold leading-tight text-amb-muted">{clock.period}</p>
-            <p className="mt-1 text-xs font-medium leading-tight text-amb-muted">{clock.date}</p>
-          </div>
-          <div className="h-px w-14 bg-amb-border" />
-          <button onClick={() => setDarkMode((value) => !value)} className="touch-button w-full border border-amb-border bg-amb-card text-amb-ink" aria-label="Toggle dark mode">
-            {darkMode ? <SunMedium className="h-8 w-8" /> : <Moon className="h-8 w-8" />}
-          </button>
-          <button
-            onClick={() => {
-              setScreenOff(true);
-              void setDisplayPower("off").catch(() => undefined);
-            }}
-            className="touch-button w-full border border-amb-border bg-amb-card text-amb-ink"
-            aria-label="Turn the screen off"
-          >
-            <Power className="h-8 w-8" />
-          </button>
-          <div className="h-px w-14 bg-amb-border" />
+        <nav aria-label="Screens" className="flex w-32 shrink-0 flex-col items-center gap-1.5 rounded-[32px] border border-amb-border bg-amb-rail p-3">
+          {/* Home has its own large clock. */}
+          {view !== "home" && (
+            <div className="w-full shrink-0 border-b border-amb-border pb-2 text-center">
+              <p className="font-display text-4xl leading-none">{clock.time}<span className="ml-1 text-xl">{clock.period.toLowerCase()}</span></p>
+              <p className="mt-1 text-lg leading-tight text-amb-muted">{clock.date}</p>
+            </div>
+          )}
           {orderedNavItems.map((item) => {
             const Icon = item.icon;
             const active = view === item.view;
@@ -842,25 +780,47 @@ function DashboardApp() {
                 onPointerCancel={(event) => finishNavPress(event, item.view)}
                 onClick={(event) => clickNavItem(event, item.view)}
                 onDoubleClick={doubleClickNavItem}
-                className={`nav-app-button flex h-20 w-full flex-col items-center justify-center gap-1 rounded-2xl text-sm font-semibold transition active:scale-95 ${
+                className={`nav-app-button flex max-h-20 min-h-14 w-full flex-1 flex-col items-center justify-center rounded-2xl text-xl font-semibold leading-6 transition active:scale-95 ${
                   active ? "bg-amb-card text-amb-ink shadow-ambient" : "text-amb-muted"
                 } ${navEditMode ? "nav-app-edit cursor-grab shadow-xl" : ""} ${dragging ? "nav-app-dragging z-10" : ""} ${
                   navEditMode && !dragging ? "scale-[1.03]" : ""
                 }`}
-                aria-label={item.label}
+                aria-current={active ? "page" : undefined}
               >
                 <Icon className="h-7 w-7" />
                 <span>{item.label}</span>
               </button>
             );
           })}
-          {navEditMode && (
+          {navEditMode ? (
             <button
               onClick={exitNavEditMode}
-              className="mt-auto min-h-14 rounded-2xl bg-amb-accent px-3 text-base font-black text-amb-accent-ink active:scale-95"
+              className="mt-auto min-h-14 w-full rounded-2xl bg-amb-accent px-3 text-xl font-bold text-amb-accent-ink active:scale-95"
             >
               Done
             </button>
+          ) : (
+            /* At the foot, away from the tabs, so a missed tap never darkens the wall. */
+            <div className="mt-auto flex w-full shrink-0 flex-col gap-1.5 border-t border-amb-border pt-2">
+              <button
+                onClick={() => setNightUntil(night ? 0 : nextDawn(new Date()))}
+                className="flex h-14 w-full flex-col items-center justify-center rounded-2xl text-xl font-semibold leading-6 text-amb-muted active:scale-95"
+                aria-label={night ? "Colours: night until morning. Switch to automatic" : "Colours: automatic. Switch to night until morning"}
+              >
+                {night ? <Moon className="h-6 w-6" /> : <SunMedium className="h-6 w-6" />}
+                {night ? "Night" : "Auto"}
+              </button>
+              <button
+                onClick={() => {
+                  setScreenOff(true);
+                  void setDisplayPower("off").catch(() => undefined);
+                }}
+                className="flex h-14 w-full flex-col items-center justify-center whitespace-nowrap rounded-2xl text-xl font-semibold leading-6 text-amb-muted active:scale-95"
+              >
+                <Power className="h-6 w-6" />
+                Screen off
+              </button>
+            </div>
           )}
           {draggingView && navDrag && (
             <NavDragPreview
@@ -869,8 +829,17 @@ function DashboardApp() {
               active={view === draggingView}
             />
           )}
-        </aside>
+        </nav>
         <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-hidden">
+          {(!isOnline || unreachable) && (
+            <div role="status" className="flex shrink-0 items-center gap-4 rounded-2xl bg-amber-100 py-2 pl-6 pr-2 text-xl font-semibold text-amber-950">
+              <WifiOff className="h-6 w-6 shrink-0" />
+              <p className="min-w-0 flex-1">
+                {isOnline ? "The dashboard isn’t answering." : "The screen has lost its network."} {dashboard.generatedAt ? `Showing ${savedWhen(dashboard.generatedAt, now)}.` : "Nothing is saved to show yet."}
+              </p>
+              <button type="button" onClick={refreshDashboard} className="min-h-12 shrink-0 rounded-xl bg-amber-900 px-6 text-amber-50 active:scale-95">Try again</button>
+            </div>
+          )}
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {content}
           </div>
@@ -907,11 +876,12 @@ function DashboardApp() {
   );
 }
 
-/**
- * Shared entrance: a short rise, staggered by position. Transform and opacity
- * only, so the Pi composites it rather than repainting.
- */
-const rise = (step: number) => ({ duration: 0.76, ease: [0.2, 0.7, 0.2, 1] as const, delay: step * 0.1 });
+/** "the update from 8:05 am", with the day when it is not today's. */
+function savedWhen(iso: string, now: Date) {
+  const when = new Date(iso);
+  const day = dateKey(when) === dateKey(now) ? "" : `${when.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })} at `;
+  return `the update from ${day}${timeOf(when)}`;
+}
 
 function HomePanel({
   dashboard,
@@ -932,9 +902,14 @@ function HomePanel({
   const [story, setStory] = useState<MorningStory | null>(null);
   const [storyOpen, setStoryOpen] = useState(false);
 
+  // The line is about what comes next, so it is asked for again when the next event starts. Hidden rather than stale when that fails.
+  const nextStart = dashboard.calendar.reduce<string | null>((best, event) => (new Date(event.start) > now && (!best || event.start < best) ? event.start : best), null);
   useEffect(() => {
-    fetchHomePulse().then(setPulse).catch(() => setPulse(null));
-  }, []);
+    const load = () => fetchHomePulse().then(setPulse).catch(() => setPulse(null));
+    load();
+    const timer = window.setInterval(load, 300_000);
+    return () => window.clearInterval(timer);
+  }, [nextStart]);
 
   // Packages keep their own refresh: the wall should notice a delivery within a couple of minutes.
   const [packages, setPackages] = useState<PackagesResponse | null>(null);
@@ -948,7 +923,7 @@ function HomePanel({
   // Auto-play once per day, and only in the morning, so it never ambushes
   // anyone walking past at dinner time.
   useEffect(() => {
-    fetchMorningStory()
+    const load = () => fetchMorningStory()
       .then((data) => {
         if (!data?.slides?.length) return;
         setStory(data);
@@ -960,81 +935,79 @@ function HomePanel({
         }
       })
       .catch(() => undefined);
+    load();
+    // Home can stay open for days, and each morning has its own.
+    const timer = window.setInterval(load, 600_000);
+    return () => window.clearInterval(timer);
   }, []);
 
+  const first = useFirstEntrance();
   const weather = dashboard.weather;
-  const today = weather.daily[0];
-  const cards = pulse?.cards ?? [];
-  const active = packages?.active ?? [];
+  const parcels = homePackages(packages?.active ?? [], now);
   const parts = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).formatToParts(now);
   const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
   const dateLine = now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  const greeting = greetingFor(now);
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 px-2 pt-1">
-      <div className="flex shrink-0 items-end justify-between gap-8">
-        <motion.div className="flex flex-col gap-1.5" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={rise(0)}>
-          <p className="text-[24px] font-medium text-amb-muted">{greetingFor(now)}, it&rsquo;s {dateLine}</p>
+    <div className="flex h-full min-h-0 flex-col gap-3 px-2 pt-1">
+      <header className="flex shrink-0 items-center justify-between gap-8">
+        <Rise step={0} className="flex shrink-0 flex-col gap-1.5">
+          <h1 className="text-2xl font-medium text-amb-muted">{greeting ? `${greeting}, it’s ${dateLine}` : dateLine}</h1>
           <p className="font-display text-[118px] leading-[0.86] tracking-[-0.02em]">
             {part("hour")}:{part("minute")}
-            <span className="ml-3 text-[44px] italic tracking-normal">{part("dayPeriod")}</span>
+            <span className="ml-3 text-[38px] italic tracking-normal">{part("dayPeriod").toLowerCase()}</span>
           </p>
-        </motion.div>
-        {/* Whatever is on its way, unboxed, between the clock and the weather. */}
-        {active.length > 0 && (
-          <motion.button
-            type="button"
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={rise(1)}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => onNavigate("packages")}
-            className="flex min-w-0 max-w-[520px] flex-1 flex-col gap-2 self-center text-left"
-          >
-            {/* The one closest to the door; the rest are a tap away. */}
-            <PackageMeter pkg={[...active].sort((a, b) => stepIndex(b.status) - stepIndex(a.status))[0]} now={now} animate bare />
-            {active.length > 1 && <p className="text-center text-lg font-semibold text-amb-muted">{active.length - 1} more on the way</p>}
-          </motion.button>
+        </Rise>
+        {/* The next package to expect, unboxed, between the clock and the weather. */}
+        {(packages?.active.length ?? 0) > 0 && (
+          <Rise step={1} className="min-w-0 max-w-[560px] flex-1">
+            <button type="button" onClick={() => onNavigate("packages")} className="flex min-h-14 w-full flex-col justify-center gap-1 text-center active:opacity-70">
+              {parcels.lead && <PackageMeter pkg={parcels.lead} now={now} animate={first} bare />}
+              <span className="w-full text-xl font-semibold text-amb-ink">{parcels.note}</span>
+            </button>
+          </Rise>
         )}
-        <motion.div className="flex items-center gap-7" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={rise(1)}>
-          <div className="flex flex-col items-end gap-1">
-            <p className="font-display text-[84px] leading-[0.9]">{Math.round(weather.current.temperature)}&deg;</p>
-            <p className="text-[22px] font-medium text-amb-muted">
-              {weather.current.description}
-              {today ? `, high ${Math.round(today.high)}°, low ${Math.round(today.low)}°` : ""}
-            </p>
-          </div>
-          {story && (
+        <Rise step={1} className="flex shrink-0 items-center gap-7">
+          {weather ? (
+            <div className="flex items-center gap-5">
+              <p className="font-display text-[84px] leading-[0.9]">{Math.round(weather.current.temperature)}&deg;</p>
+              <div className="text-xl font-medium text-amb-muted">
+                {weatherLines(weather, now).map((line) => <p key={line}>{line}</p>)}
+              </div>
+            </div>
+          ) : (
+            <p className="text-xl font-medium text-amb-muted">{dashboard.generatedAt ? "Can’t reach the weather right now" : "Loading the weather…"}</p>
+          )}
+          {story?.forDate === dateKey(now) && (
             <button
               onClick={() => setStoryOpen(true)}
               className="flex h-16 items-center gap-2.5 rounded-full border border-amb-border bg-amb-card px-6 text-xl font-semibold active:scale-95"
-              aria-label="Play the morning briefing"
             >
-              <Sparkles className="h-5 w-5" />
+              <Play className="h-5 w-5" />
               Morning briefing
             </button>
           )}
-        </motion.div>
-      </div>
+        </Rise>
+      </header>
 
-      {/* The one line worth walking over for. */}
-      <motion.div className="flex max-w-[1560px] shrink-0 items-baseline gap-5" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={rise(2)}>
-        <Sparkles className="h-6 w-6 shrink-0 translate-y-0.5 text-amb-muted" aria-label="Right now" />
-        <p className="line-clamp-2 text-pretty text-[32px] font-semibold leading-[1.15] tracking-[-0.01em]">{pulse?.headline ?? "Reading the day..."}</p>
-      </motion.div>
+      {/* The one line worth walking over for; gone when there is nothing to say. */}
+      {pulse?.headline && (
+        <Rise step={2} className="max-w-[1560px] shrink-0">
+          <p className="line-clamp-2 text-pretty text-[30px] font-semibold leading-[1.15] tracking-[-0.01em]">{quietTimes(pulse.headline)}</p>
+        </Rise>
+      )}
 
       <HomeBoard
         dashboard={dashboard}
+        ready={Boolean(dashboard.generatedAt)}
         now={now}
         asleep={asleep}
         holdShow={storyOpen}
         onNavigate={onNavigate}
         onOpenDeal={setDeal}
-        onOpenNews={(item) => {
-          // News opens here rather than navigating: the kiosk has no way back from an external site.
-          const summary = cards.find((card) => card.kind === "news" && card.title === item.title);
-          setArticle({ kind: "news", title: item.title, detail: summary?.detail ?? "", urgency: "later", imageUrl: item.imageUrl, link: item.link, source: item.source });
-        }}
+        // News opens here rather than navigating: the kiosk has no way back from an external site.
+        onOpenNews={(item) => setArticle({ kind: "news", title: item.title, detail: item.summary ?? "", urgency: "later", imageUrl: item.imageUrl, link: item.link, source: item.source })}
       />
 
       {deal && <TravelDealDetailView deal={deal} onClose={() => setDeal(null)} />}
@@ -1066,11 +1039,9 @@ function ArticleReader({ card, onClose }: { card: HomeCard; onClose: () => void 
         )}
         <div className="flex min-h-0 flex-1 gap-8 overflow-y-auto p-8">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-black uppercase tracking-widest text-violet-600 dark:text-violet-400">
-              {card.source || "News"}
-            </p>
+            <p className="text-xl font-semibold text-amb-muted">{card.source || "News"}</p>
             <h2 className="mt-3 text-4xl font-black leading-tight text-amb-ink">{card.title}</h2>
-            <p className="mt-4 text-2xl leading-snug text-amb-muted">{card.detail}</p>
+            {card.detail && card.detail !== card.source && <p className="mt-4 text-2xl leading-snug text-amb-ink">{card.detail}</p>}
             {card.bullets && card.bullets.length > 0 && (
               <ul className="mt-6 space-y-3 border-t border-mirror-line pt-5">
                 {card.bullets.map((bullet, position) => (
@@ -1346,29 +1317,6 @@ function NavDragPreview({ item, drag, active }: { item?: { view: View; label: st
       <Icon className="h-8 w-8" />
       <span>{item.label}</span>
     </div>
-  );
-}
-
-function WeatherCard({ dashboard }: { dashboard: DashboardSummary }) {
-  return (
-    <>
-      <SectionTitle icon={CloudSun} title="Weather" />
-      <div className="mt-5 flex items-end justify-between">
-        <div>
-          <p className="text-8xl font-bold">{dashboard.weather.current.temperature} deg</p>
-          <p className="text-2xl text-amb-muted">Feels like {dashboard.weather.current.apparentTemperature} deg</p>
-        </div>
-        <p className="mb-3 rounded-full bg-sky-100 px-5 py-3 text-lg font-semibold text-sky-800">{dashboard.weather.current.description}</p>
-      </div>
-      <div className="mt-8 grid grid-cols-2 gap-3">
-        {dashboard.weather.daily.slice(0, 4).map((day) => (
-          <div key={day.date} className="rounded-2xl bg-amb-well p-4">
-            <p className="font-bold">{formatShortDate(day.date)}</p>
-            <p className="text-amb-muted">{day.high} deg / {day.low} deg</p>
-          </div>
-        ))}
-      </div>
-    </>
   );
 }
 
@@ -3002,7 +2950,7 @@ function AssistantPanel({ onChanged }: { onChanged: () => void }) {
                 className="flex items-center gap-5"
               >
                 <AssistantAvatar />
-                <h3 className="font-display text-6xl text-amb-ink">{greetingFor(new Date())}. How can I help?</h3>
+                <h3 className="font-display text-6xl text-amb-ink">{greetingFor(new Date()) ?? "Hello"}. How can I help?</h3>
               </motion.div>
               <div className="w-full max-w-[980px]">{composer}</div>
               {error && <p className="text-xl font-semibold text-rose-600 dark:text-rose-300">{error}</p>}
@@ -3336,7 +3284,7 @@ function FinanceMetric({ icon: Icon, label, value, tone }: { icon: LucideIcon; l
 
 function normalizeFinanceSummary(summary?: PersonalFinanceSummary): PersonalFinanceSummary {
   return {
-    ...demoPersonalFinance,
+    ...blankPersonalFinance,
     ...(summary || {}),
     accounts: summary?.accounts || [],
     budgets: summary?.budgets || [],
@@ -5216,10 +5164,6 @@ function formatHour(hour: number) {
   return `${display} ${suffix}`;
 }
 
-function formatShortDate(value: string) {
-  return new Date(`${value}T12:00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
-}
-
 function formatServerDateTime(value: string) {
   const normalized = value.includes("T") ? value : value.replace(" ", "T");
   return new Date(normalized).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -5340,19 +5284,6 @@ function findScrollableParent(target: HTMLElement) {
 
 function today() {
   return new Date().toISOString().slice(0, 10);
-}
-
-function tomorrowDate() {
-  const date = new Date();
-  date.setDate(date.getDate() + 1);
-  return date.toISOString().slice(0, 10);
-}
-
-function tomorrowAt(hours: number, minutes: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + 1);
-  date.setHours(hours, minutes, 0, 0);
-  return date.toISOString();
 }
 
 function normalizeEventEnd(event: CalendarEvent): CalendarEvent {
